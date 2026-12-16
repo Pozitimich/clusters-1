@@ -1,0 +1,25 @@
+{
+  "turn": 1,
+  "players": {
+    "tim": 52,
+    "bob": 52
+  },
+  "details": {
+    "tim": {
+      "shipyard": 1,
+      "extractor": 0,
+      "scout": 1,
+      "metal": 10,
+      "crystals": 3,
+      "total": 52
+    },
+    "bob": {
+      "shipyard": 1,
+      "extractor": 0,
+      "scout": 1,
+      "metal": 10,
+      "crystals": 3,
+      "total": 52
+    }
+  }
+}

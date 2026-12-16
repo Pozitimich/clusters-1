@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "build_building",
+    "location_id": "ast_047",
+    "building_type": "extractor",
+    "unit_type": null,
+    "unit_id": null,
+    "target_location_id": null,
+    "target_login": null,
+    "construction_site_id": null
+  },
+  {
+    "kind": "move_unit",
+    "location_id": null,
+    "building_type": null,
+    "unit_type": null,
+    "unit_id": "unit_001",
+    "target_location_id": "star_022",
+    "target_login": null,
+    "construction_site_id": null
+  }
+]

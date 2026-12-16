@@ -1,0 +1,282 @@
+// static/building_menu.js
+import { buildableOn, costFor } from "./rules.js";
+import {
+  canBuildAt,
+  canProduceAt,
+  canBattleAgainst,
+  enemyOwnersAt,
+  powerAgainst,
+  activeDraftUnitProductionAt,
+  activeDraftBuildingAt,
+  activeUnitConstructionSiteAt,
+  activeBuildingConstructionSiteAt,
+  busyTurnsLeftForUnit,
+  busyTurnsLeftForBuilding,
+} from "./validation.js";
+import { addDraftAction, removeDraftAction, state } from "./state.js";
+import { renderAll } from "./map_render.js";
+
+function positionMenuAtCursor(x, y) {
+  const menu = document.getElementById("context-menu");
+  if (!menu) return;
+  const pad = 8;
+  menu.style.position = "fixed";
+  menu.style.left = `${x + pad}px`;
+  menu.style.top = `${y + pad}px`;
+}
+
+function costTitle(typeName) {
+  const c = costFor(typeName);
+  const parts = [];
+  if (c.metal) parts.push(`${c.metal} metal`);
+  if (c.crystals) parts.push(`${c.crystals} crystal${c.crystals === 1 ? "" : "s"}`);
+  return parts.join(" | ");
+}
+
+function addMenuItem(menu, text, opts = {}) {
+  const item = document.createElement("div");
+  item.className = "menu-item" + (opts.disabled ? " disabled" : "");
+  item.textContent = text;
+  if (opts.hover) {
+    item.addEventListener("mouseenter", () => { item.textContent = opts.hover; });
+    item.addEventListener("mouseleave", () => { item.textContent = text; });
+  }
+  if (opts.title) item.title = opts.title;
+  if (!opts.disabled && opts.onClick) item.onclick = opts.onClick;
+  menu.appendChild(item);
+  return item;
+}
+
+export function openBuildingMenu(locationId, clientX, clientY) {
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  if (!loc) return;
+  const menu = document.getElementById("context-menu");
+  menu.innerHTML = "";
+  menu.style.display = "block";
+  positionMenuAtCursor(clientX, clientY);
+
+  for (const t of buildableOn(loc.type)) {
+    const cost = costTitle(t);
+    if (canBuildAt(locationId, t)) {
+      addMenuItem(menu, `Build ${t}`, {
+        hover: cost,
+        onClick: () => {
+          addDraftAction({ kind: "build_building", location_id: locationId, type_name: t });
+          closeContextMenu();
+          renderAll();
+        },
+      });
+      continue;
+    }
+    const draftBuild = activeDraftBuildingAt(locationId, t);
+    if (draftBuild) {
+      const turns = busyTurnsLeftForBuilding(locationId, t);
+      addMenuItem(menu, `Cancel build ${t} (${turns} turns)`, {
+        hover: cost,
+        onClick: () => {
+          removeDraftAction(
+            (a) => a.kind === "build_building" && a.location_id === locationId && a.type_name === t
+          );
+          closeContextMenu();
+          renderAll();
+        },
+      });
+      continue;
+    }
+    const site = activeBuildingConstructionSiteAt(locationId, t);
+    if (site && site.cancellable) {
+      addMenuItem(menu, `Cancel build ${t} (${site.turns_left} turns)`, {
+        hover: cost,
+        onClick: () => {
+          addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
+          closeContextMenu();
+          renderAll();
+        },
+      });
+      continue;
+    }
+    let reason = "Unavailable";
+    if (site && !site.cancellable) {
+      reason = `Building in progress (${site.turns_left} turns)`;
+    }
+    addMenuItem(menu, `Build ${t}`, {
+      disabled: true,
+      hover: `${cost} — ${reason}`,
+    });
+  }
+
+  const hasShipyard = loc.buildings.some((b) => b.is_mine && b.type === "shipyard");
+  if (hasShipyard) {
+    if (canProduceAt(locationId, "scout")) {
+      addMenuItem(menu, "Produce scout", {
+        hover: costTitle("scout"),
+        onClick: () => {
+          addDraftAction({ kind: "produce_unit", location_id: locationId, type_name: "scout" });
+          closeContextMenu();
+          renderAll();
+        },
+      });
+    } else {
+      const draftUnit = activeDraftUnitProductionAt(locationId);
+      if (draftUnit) {
+        const turns = busyTurnsLeftForUnit(locationId);
+        addMenuItem(menu, `Cancel scout (${turns} turns)`, {
+          hover: costTitle("scout"),
+          onClick: () => {
+            removeDraftAction(
+              (a) => a.kind === "produce_unit" && a.location_id === locationId
+            );
+            closeContextMenu();
+            renderAll();
+          },
+        });
+      } else {
+        const site = activeUnitConstructionSiteAt(locationId);
+        if (site && site.cancellable) {
+          addMenuItem(menu, `Cancel scout (${site.turns_left} turns)`, {
+            hover: costTitle("scout"),
+            onClick: () => {
+              addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
+              closeContextMenu();
+              renderAll();
+            },
+          });
+        } else if (site && !site.cancellable) {
+          addMenuItem(menu, `Shipyard busy (${site.turns_left} turns)`, {
+            disabled: true,
+            hover: `${costTitle("scout")} — shipyard busy, ${site.turns_left} turns left`,
+          });
+        } else {
+          addMenuItem(menu, "Shipyard busy", {
+            disabled: true,
+            hover: `${costTitle("scout")} — shipyard busy`,
+          });
+        }
+      }
+    }
+  }
+
+  const enemies = enemyOwnersAt(locationId);
+  if (enemies.length > 0) {
+    const draftBattles = state.draft.filter(
+      (a) => a.kind === "battle" && a.location_id === locationId
+    );
+    if (enemies.length === 1) {
+      const { login: target, letter } = enemies[0];
+      if (canBattleAgainst(locationId, target)) {
+        const { own, enemy } = powerAgainst(locationId, target);
+        const already = draftBattles.find((b) => b.target_login === target);
+        const battleText = target ? "Провести бой" : "Захватить здания";
+        const cancelText = target ? "Отменить бой" : "Отменить захват";
+        if (!already) {
+          addMenuItem(menu, battleText, {
+            hover: `${own} vs ${enemy}`,
+            onClick: () => {
+              addDraftAction({
+                kind: "battle",
+                location_id: locationId,
+                target_login: target,
+              });
+              closeContextMenu();
+              renderAll();
+            },
+          });
+        } else {
+          addMenuItem(menu, cancelText, {
+            hover: `${own} vs ${enemy}`,
+            onClick: () => {
+              removeDraftAction(
+                (a) =>
+                  a.kind === "battle" &&
+                  a.location_id === locationId &&
+                  a.target_login === target
+              );
+              closeContextMenu();
+              renderAll();
+            },
+          });
+        }
+      }
+    } else {
+      const sub = document.createElement("div");
+      sub.className = "menu-item submenu";
+      sub.textContent = "Провести бой ▸";
+      const submenu = document.createElement("div");
+      submenu.className = "submenu-items";
+      submenu.style.display = "none";
+      sub.appendChild(submenu);
+
+      for (const enemyInfo of enemies) {
+        const target = enemyInfo.login;
+        if (!canBattleAgainst(locationId, target)) continue;
+        const { own, enemy } = powerAgainst(locationId, target);
+        const already = draftBattles.find((b) => b.target_login === target);
+        const item = document.createElement("div");
+        item.className = "menu-item";
+        const label = already
+          ? (target ? `Отменить бой с ${enemyInfo.letter}` : "Отменить захват")
+          : (target ? `Бой с ${enemyInfo.letter}` : "Захватить здания");
+        item.textContent = label;
+        item.addEventListener("mouseenter", () => {
+          item.textContent = `${own} vs ${enemy}`;
+        });
+        item.addEventListener("mouseleave", () => {
+          item.textContent = label;
+        });
+        item.onclick = (ev) => {
+          ev.stopPropagation();
+          if (already) {
+            removeDraftAction(
+              (a) =>
+                a.kind === "battle" &&
+                a.location_id === locationId &&
+                a.target_login === target
+            );
+          } else {
+            addDraftAction({
+              kind: "battle",
+              location_id: locationId,
+              target_login: target,
+            });
+          }
+          closeContextMenu();
+          renderAll();
+        };
+        submenu.appendChild(item);
+      }
+
+      if (submenu.children.length > 0) {
+        sub.addEventListener("mouseenter", () => {
+          submenu.style.display = "block";
+        });
+        sub.addEventListener("mouseleave", () => {
+          submenu.style.display = "none";
+        });
+        menu.appendChild(sub);
+      }
+    }
+  }
+
+  if (menu.children.length === 0) menu.style.display = "none";
+}
+
+export function openSiteMenu(siteId, clientX, clientY) {
+  const menu = document.getElementById("context-menu");
+  menu.innerHTML = "";
+  menu.style.display = "block";
+  positionMenuAtCursor(clientX, clientY);
+  const item = document.createElement("div");
+  item.className = "menu-item";
+  item.textContent = "Cancel construction";
+  item.onclick = () => {
+    addDraftAction({ kind: "cancel_construction", construction_site_id: siteId });
+    closeContextMenu();
+    renderAll();
+  };
+  menu.appendChild(item);
+}
+
+export function closeContextMenu() {
+  const menu = document.getElementById("context-menu");
+  if (menu) menu.style.display = "none";
+}

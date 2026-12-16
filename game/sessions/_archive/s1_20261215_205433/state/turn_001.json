@@ -1,0 +1,19 @@
+{
+  "buildings": {
+    "bld_001": {
+      "id": "bld_001",
+      "type": "shipyard",
+      "owner": "tim",
+      "location_id": "star_008"
+    }
+  },
+  "units": {
+    "unit_001": {
+      "id": "unit_001",
+      "type": "scout",
+      "owner": "tim",
+      "location_id": "star_008"
+    }
+  },
+  "construction_sites": {}
+}

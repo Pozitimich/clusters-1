@@ -1,0 +1,51 @@
+// static/save_turn.js
+import { state, initState } from "./state.js";
+import { saveDraft, fetchView } from "./api_client.js";
+import { renderAll } from "./map_render.js";
+
+export function bindSaveTurn() {
+  const btn = document.getElementById("save-turn");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const actions = state.draft.map((a) => normalizeForServer(a));
+      const result = await saveDraft(actions);
+      if (!result.ok) {
+        alert("Save failed");
+        return;
+      }
+      const fresh = await fetchView();
+      initState(fresh);
+      renderAll();
+    } catch (e) {
+      console.error(e);
+      alert("Save failed");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+function normalizeForServer(a) {
+  if (a.kind === "build_building") {
+    return { kind: "build_building", location_id: a.location_id, building_type: a.type_name };
+  }
+  if (a.kind === "produce_unit") {
+    return { kind: "produce_unit", location_id: a.location_id, unit_type: a.type_name };
+  }
+  if (a.kind === "move_unit") {
+    return { kind: "move_unit", unit_id: a.unit_id, target_location_id: a.target_location_id };
+  }
+  if (a.kind === "cancel_construction") {
+    return { kind: "cancel_construction", construction_site_id: a.construction_site_id };
+  }
+  if (a.kind === "battle") {
+    return {
+      kind: "battle",
+      location_id: a.location_id,
+      target_login: a.target_login || null,
+    };
+  }
+  return a;
+}
