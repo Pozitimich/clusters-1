@@ -1,0 +1,21 @@
+{
+  "id": "s1",
+  "status": "archived",
+  "turn": 1,
+  "config": {
+    "session_id": "s1",
+    "map_width": 30.0,
+    "map_height": 30.0,
+    "target_location_count": 200,
+    "star_ratio": 0.2,
+    "asteroid_ratio": 0.5,
+    "crystal_ratio": 0.3,
+    "min_distance": 1.0,
+    "seed": 42,
+    "session_turns": null
+  },
+  "used_letters": [
+    "A"
+  ],
+  "registration_open": true
+}

@@ -1,0 +1,37 @@
+{
+  "buildings": {
+    "bld_001": {
+      "id": "bld_001",
+      "type": "shipyard",
+      "owner": "tim",
+      "location_id": "star_021"
+    },
+    "bld_002": {
+      "id": "bld_002",
+      "type": "shipyard",
+      "owner": null,
+      "location_id": "star_022"
+    },
+    "bld_003": {
+      "id": "bld_003",
+      "type": "shipyard",
+      "owner": "bob",
+      "location_id": "star_023"
+    }
+  },
+  "units": {
+    "unit_001": {
+      "id": "unit_001",
+      "type": "scout",
+      "owner": "tim",
+      "location_id": "star_021"
+    },
+    "unit_002": {
+      "id": "unit_002",
+      "type": "scout",
+      "owner": "bob",
+      "location_id": "star_023"
+    }
+  },
+  "construction_sites": {}
+}

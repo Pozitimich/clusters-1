@@ -1,0 +1,1406 @@
+{
+  "width": 30.0,
+  "height": 30.0,
+  "locations": {
+    "ast_001": {
+      "id": "ast_001",
+      "type": "asteroid_field",
+      "x": 29.96185452844161,
+      "y": 0.5506441959616956,
+      "owner": null
+    },
+    "star_001": {
+      "id": "star_001",
+      "type": "star",
+      "x": 12.757051004113366,
+      "y": 1.325417086815858,
+      "owner": null
+    },
+    "ast_002": {
+      "id": "ast_002",
+      "type": "asteroid_field",
+      "x": 29.461397384140525,
+      "y": 13.6262721405768,
+      "owner": null
+    },
+    "ast_003": {
+      "id": "ast_003",
+      "type": "asteroid_field",
+      "x": 7.357257950118034,
+      "y": 12.307681392464985,
+      "owner": null
+    },
+    "ast_004": {
+      "id": "ast_004",
+      "type": "asteroid_field",
+      "x": 5.40936724846736,
+      "y": 7.160733437814884,
+      "owner": null
+    },
+    "ast_005": {
+      "id": "ast_005",
+      "type": "asteroid_field",
+      "x": 12.790579953919389,
+      "y": 8.982391752422682,
+      "owner": null
+    },
+    "cry_001": {
+      "id": "cry_001",
+      "type": "crystal_field",
+      "x": 28.94011800734106,
+      "y": 0.2932813854177555,
+      "owner": null
+    },
+    "cry_002": {
+      "id": "cry_002",
+      "type": "crystal_field",
+      "x": 5.64001716702489,
+      "y": 28.889859801205098,
+      "owner": null
+    },
+    "cry_003": {
+      "id": "cry_003",
+      "type": "crystal_field",
+      "x": 10.546841115757767,
+      "y": 3.3462334316479114,
+      "owner": null
+    },
+    "star_002": {
+      "id": "star_002",
+      "type": "star",
+      "x": 8.134533389483833,
+      "y": 24.24882790381495,
+      "owner": null
+    },
+    "cry_004": {
+      "id": "cry_004",
+      "type": "crystal_field",
+      "x": 10.262238808466975,
+      "y": 1.0984981539093868,
+      "owner": null
+    },
+    "ast_006": {
+      "id": "ast_006",
+      "type": "asteroid_field",
+      "x": 16.998348399216482,
+      "y": 6.7154564161938675,
+      "owner": null
+    },
+    "star_003": {
+      "id": "star_003",
+      "type": "star",
+      "x": 20.776227067659462,
+      "y": 12.708083216905372,
+      "owner": null
+    },
+    "ast_007": {
+      "id": "ast_007",
+      "type": "asteroid_field",
+      "x": 26.891981964266567,
+      "y": 11.618180107359766,
+      "owner": null
+    },
+    "ast_008": {
+      "id": "ast_008",
+      "type": "asteroid_field",
+      "x": 16.99273211714223,
+      "y": 15.518232513415967,
+      "owner": null
+    },
+    "star_004": {
+      "id": "star_004",
+      "type": "star",
+      "x": 5.400953146151379,
+      "y": 27.785991520890434,
+      "owner": null
+    },
+    "ast_009": {
+      "id": "ast_009",
+      "type": "asteroid_field",
+      "x": 16.85885689051648,
+      "y": 4.0042226026863,
+      "owner": null
+    },
+    "ast_010": {
+      "id": "ast_010",
+      "type": "asteroid_field",
+      "x": 11.521485920359003,
+      "y": 14.529734118330124,
+      "owner": null
+    },
+    "ast_011": {
+      "id": "ast_011",
+      "type": "asteroid_field",
+      "x": 4.6714467609658055,
+      "y": 29.29447172993358,
+      "owner": null
+    },
+    "ast_012": {
+      "id": "ast_012",
+      "type": "asteroid_field",
+      "x": 24.765895656831862,
+      "y": 23.975070983875703,
+      "owner": null
+    },
+    "cry_005": {
+      "id": "cry_005",
+      "type": "crystal_field",
+      "x": 16.424650530534233,
+      "y": 14.556240041009143,
+      "owner": null
+    },
+    "star_005": {
+      "id": "star_005",
+      "type": "star",
+      "x": 4.365814224787467,
+      "y": 25.105885048520094,
+      "owner": null
+    },
+    "ast_013": {
+      "id": "ast_013",
+      "type": "asteroid_field",
+      "x": 18.09550621335734,
+      "y": 18.696152432576493,
+      "owner": null
+    },
+    "cry_006": {
+      "id": "cry_006",
+      "type": "crystal_field",
+      "x": 21.50281677371539,
+      "y": 2.315521457693265,
+      "owner": null
+    },
+    "ast_014": {
+      "id": "ast_014",
+      "type": "asteroid_field",
+      "x": 26.64410839553438,
+      "y": 8.914056118602478,
+      "owner": null
+    },
+    "cry_007": {
+      "id": "cry_007",
+      "type": "crystal_field",
+      "x": 21.88104936869077,
+      "y": 28.923976318159124,
+      "owner": null
+    },
+    "ast_015": {
+      "id": "ast_015",
+      "type": "asteroid_field",
+      "x": 6.937241317515097,
+      "y": 17.420619628382298,
+      "owner": null
+    },
+    "ast_016": {
+      "id": "ast_016",
+      "type": "asteroid_field",
+      "x": 19.288339079112898,
+      "y": 28.778323111085154,
+      "owner": null
+    },
+    "star_006": {
+      "id": "star_006",
+      "type": "star",
+      "x": 22.833808657706633,
+      "y": 10.26294549500865,
+      "owner": null
+    },
+    "cry_008": {
+      "id": "cry_008",
+      "type": "crystal_field",
+      "x": 9.8143288131395,
+      "y": 10.825682040599878,
+      "owner": null
+    },
+    "ast_017": {
+      "id": "ast_017",
+      "type": "asteroid_field",
+      "x": 7.564706971142924,
+      "y": 13.45739943018295,
+      "owner": null
+    },
+    "ast_018": {
+      "id": "ast_018",
+      "type": "asteroid_field",
+      "x": 28.442404036775333,
+      "y": 29.402485611235406,
+      "owner": null
+    },
+    "ast_019": {
+      "id": "ast_019",
+      "type": "asteroid_field",
+      "x": 10.616738090014138,
+      "y": 0.14964208995902772,
+      "owner": null
+    },
+    "ast_020": {
+      "id": "ast_020",
+      "type": "asteroid_field",
+      "x": 2.02857876357303,
+      "y": 15.255881279968571,
+      "owner": null
+    },
+    "cry_009": {
+      "id": "cry_009",
+      "type": "crystal_field",
+      "x": 28.45261728097325,
+      "y": 3.633145462595698,
+      "owner": null
+    },
+    "ast_021": {
+      "id": "ast_021",
+      "type": "asteroid_field",
+      "x": 9.616743281005798,
+      "y": 20.424954710485483,
+      "owner": null
+    },
+    "star_007": {
+      "id": "star_007",
+      "type": "star",
+      "x": 4.583781504776667,
+      "y": 14.717326692290868,
+      "owner": null
+    },
+    "ast_022": {
+      "id": "ast_022",
+      "type": "asteroid_field",
+      "x": 13.16979156829654,
+      "y": 19.13715428102699,
+      "owner": null
+    },
+    "star_008": {
+      "id": "star_008",
+      "type": "star",
+      "x": 23.844774093042705,
+      "y": 2.2951599309691524,
+      "owner": "tim"
+    },
+    "ast_023": {
+      "id": "ast_023",
+      "type": "asteroid_field",
+      "x": 3.251248867734348,
+      "y": 25.806515029817596,
+      "owner": null
+    },
+    "ast_024": {
+      "id": "ast_024",
+      "type": "asteroid_field",
+      "x": 3.923025295135944,
+      "y": 0.31399468317203666,
+      "owner": null
+    },
+    "cry_010": {
+      "id": "cry_010",
+      "type": "crystal_field",
+      "x": 3.170135853213418,
+      "y": 14.50774375694607,
+      "owner": null
+    },
+    "ast_025": {
+      "id": "ast_025",
+      "type": "asteroid_field",
+      "x": 17.501489052113563,
+      "y": 5.792104497491814,
+      "owner": null
+    },
+    "ast_026": {
+      "id": "ast_026",
+      "type": "asteroid_field",
+      "x": 24.229363321986835,
+      "y": 17.523450959839874,
+      "owner": null
+    },
+    "ast_027": {
+      "id": "ast_027",
+      "type": "asteroid_field",
+      "x": 4.438576138309406,
+      "y": 18.511862826277575,
+      "owner": null
+    },
+    "cry_011": {
+      "id": "cry_011",
+      "type": "crystal_field",
+      "x": 11.76449151289361,
+      "y": 12.271555230995574,
+      "owner": null
+    },
+    "ast_028": {
+      "id": "ast_028",
+      "type": "asteroid_field",
+      "x": 20.179271770064076,
+      "y": 9.053383345075732,
+      "owner": null
+    },
+    "cry_012": {
+      "id": "cry_012",
+      "type": "crystal_field",
+      "x": 13.501079788014959,
+      "y": 0.30922799982981886,
+      "owner": null
+    },
+    "ast_029": {
+      "id": "ast_029",
+      "type": "asteroid_field",
+      "x": 4.8268683149925415,
+      "y": 8.06144522283765,
+      "owner": null
+    },
+    "cry_013": {
+      "id": "cry_013",
+      "type": "crystal_field",
+      "x": 0.2175176119156904,
+      "y": 6.130439959697548,
+      "owner": null
+    },
+    "ast_030": {
+      "id": "ast_030",
+      "type": "asteroid_field",
+      "x": 7.946158313349484,
+      "y": 0.3266016534120243,
+      "owner": null
+    },
+    "ast_031": {
+      "id": "ast_031",
+      "type": "asteroid_field",
+      "x": 20.82300205326911,
+      "y": 28.679415625570677,
+      "owner": null
+    },
+    "cry_014": {
+      "id": "cry_014",
+      "type": "crystal_field",
+      "x": 19.512768665131208,
+      "y": 8.25506623946954,
+      "owner": null
+    },
+    "star_009": {
+      "id": "star_009",
+      "type": "star",
+      "x": 13.398693810903726,
+      "y": 26.69158295509746,
+      "owner": null
+    },
+    "cry_015": {
+      "id": "cry_015",
+      "type": "crystal_field",
+      "x": 25.611529080863917,
+      "y": 29.029440657922734,
+      "owner": null
+    },
+    "star_010": {
+      "id": "star_010",
+      "type": "star",
+      "x": 5.540864683747655,
+      "y": 24.000694434253024,
+      "owner": null
+    },
+    "star_011": {
+      "id": "star_011",
+      "type": "star",
+      "x": 11.357310916441802,
+      "y": 22.031169216278737,
+      "owner": null
+    },
+    "star_012": {
+      "id": "star_012",
+      "type": "star",
+      "x": 13.930348185249674,
+      "y": 9.132966400581045,
+      "owner": null
+    },
+    "ast_032": {
+      "id": "ast_032",
+      "type": "asteroid_field",
+      "x": 4.913131408509796,
+      "y": 20.542416941217216,
+      "owner": null
+    },
+    "ast_033": {
+      "id": "ast_033",
+      "type": "asteroid_field",
+      "x": 21.35628721976585,
+      "y": 20.627259598069188,
+      "owner": null
+    },
+    "ast_034": {
+      "id": "ast_034",
+      "type": "asteroid_field",
+      "x": 7.404408209670046,
+      "y": 6.973058643372222,
+      "owner": null
+    },
+    "ast_035": {
+      "id": "ast_035",
+      "type": "asteroid_field",
+      "x": 14.669831630757622,
+      "y": 19.769352395983383,
+      "owner": null
+    },
+    "cry_016": {
+      "id": "cry_016",
+      "type": "crystal_field",
+      "x": 9.42107733440505,
+      "y": 3.8012163020374192,
+      "owner": null
+    },
+    "ast_036": {
+      "id": "ast_036",
+      "type": "asteroid_field",
+      "x": 29.916040487470656,
+      "y": 6.858503229634163,
+      "owner": null
+    },
+    "ast_037": {
+      "id": "ast_037",
+      "type": "asteroid_field",
+      "x": 3.5358881522634578,
+      "y": 19.12317012342383,
+      "owner": null
+    },
+    "ast_038": {
+      "id": "ast_038",
+      "type": "asteroid_field",
+      "x": 29.136658851112152,
+      "y": 8.210248387164393,
+      "owner": null
+    },
+    "ast_039": {
+      "id": "ast_039",
+      "type": "asteroid_field",
+      "x": 17.85775610533047,
+      "y": 23.93875567791169,
+      "owner": null
+    },
+    "cry_017": {
+      "id": "cry_017",
+      "type": "crystal_field",
+      "x": 1.8672433364630099,
+      "y": 14.06386440695264,
+      "owner": null
+    },
+    "star_013": {
+      "id": "star_013",
+      "type": "star",
+      "x": 4.392501418951326,
+      "y": 10.568078446412573,
+      "owner": null
+    },
+    "star_014": {
+      "id": "star_014",
+      "type": "star",
+      "x": 22.25877989316632,
+      "y": 14.843819399867947,
+      "owner": null
+    },
+    "ast_040": {
+      "id": "ast_040",
+      "type": "asteroid_field",
+      "x": 7.4552066613915375,
+      "y": 14.858351740428713,
+      "owner": null
+    },
+    "ast_041": {
+      "id": "ast_041",
+      "type": "asteroid_field",
+      "x": 19.620784245316415,
+      "y": 26.751877941860627,
+      "owner": null
+    },
+    "star_015": {
+      "id": "star_015",
+      "type": "star",
+      "x": 29.688291379010213,
+      "y": 24.444731981852136,
+      "owner": null
+    },
+    "cry_018": {
+      "id": "cry_018",
+      "type": "crystal_field",
+      "x": 19.7236037811857,
+      "y": 22.545796590859844,
+      "owner": null
+    },
+    "ast_042": {
+      "id": "ast_042",
+      "type": "asteroid_field",
+      "x": 24.062241782123234,
+      "y": 21.979378056970432,
+      "owner": null
+    },
+    "cry_019": {
+      "id": "cry_019",
+      "type": "crystal_field",
+      "x": 15.817929870658734,
+      "y": 4.735715128485531,
+      "owner": null
+    },
+    "ast_043": {
+      "id": "ast_043",
+      "type": "asteroid_field",
+      "x": 29.481565219480757,
+      "y": 1.8419748242657992,
+      "owner": null
+    },
+    "ast_044": {
+      "id": "ast_044",
+      "type": "asteroid_field",
+      "x": 27.194633342325137,
+      "y": 23.651748531485616,
+      "owner": null
+    },
+    "ast_045": {
+      "id": "ast_045",
+      "type": "asteroid_field",
+      "x": 16.777282203058974,
+      "y": 5.055816467520708,
+      "owner": null
+    },
+    "ast_046": {
+      "id": "ast_046",
+      "type": "asteroid_field",
+      "x": 12.411605984874901,
+      "y": 23.246397307627646,
+      "owner": null
+    },
+    "ast_047": {
+      "id": "ast_047",
+      "type": "asteroid_field",
+      "x": 17.565132830671455,
+      "y": 13.199119557725526,
+      "owner": null
+    },
+    "cry_020": {
+      "id": "cry_020",
+      "type": "crystal_field",
+      "x": 25.00020198458957,
+      "y": 11.540669682689256,
+      "owner": null
+    },
+    "ast_048": {
+      "id": "ast_048",
+      "type": "asteroid_field",
+      "x": 8.837070216402816,
+      "y": 6.091808421381409,
+      "owner": null
+    },
+    "ast_049": {
+      "id": "ast_049",
+      "type": "asteroid_field",
+      "x": 15.412360828401306,
+      "y": 2.309825390863557,
+      "owner": null
+    },
+    "cry_021": {
+      "id": "cry_021",
+      "type": "crystal_field",
+      "x": 27.032046165103203,
+      "y": 0.665248223267188,
+      "owner": null
+    },
+    "star_016": {
+      "id": "star_016",
+      "type": "star",
+      "x": 17.174248710161145,
+      "y": 25.09110934815935,
+      "owner": null
+    },
+    "cry_022": {
+      "id": "cry_022",
+      "type": "crystal_field",
+      "x": 1.493015093526422,
+      "y": 24.695611832841646,
+      "owner": null
+    },
+    "star_017": {
+      "id": "star_017",
+      "type": "star",
+      "x": 28.37748902929438,
+      "y": 14.084834989856812,
+      "owner": null
+    },
+    "cry_023": {
+      "id": "cry_023",
+      "type": "crystal_field",
+      "x": 8.839401379410647,
+      "y": 26.647314396648255,
+      "owner": null
+    },
+    "cry_024": {
+      "id": "cry_024",
+      "type": "crystal_field",
+      "x": 15.040520128506815,
+      "y": 29.38405816775776,
+      "owner": null
+    },
+    "cry_025": {
+      "id": "cry_025",
+      "type": "crystal_field",
+      "x": 29.879592179725663,
+      "y": 26.160749178058435,
+      "owner": null
+    },
+    "ast_050": {
+      "id": "ast_050",
+      "type": "asteroid_field",
+      "x": 15.001835131720457,
+      "y": 25.43423799699245,
+      "owner": null
+    },
+    "cry_026": {
+      "id": "cry_026",
+      "type": "crystal_field",
+      "x": 7.22243616793762,
+      "y": 21.60998293308815,
+      "owner": null
+    },
+    "star_018": {
+      "id": "star_018",
+      "type": "star",
+      "x": 26.982930432765,
+      "y": 10.020449202271696,
+      "owner": null
+    },
+    "cry_027": {
+      "id": "cry_027",
+      "type": "crystal_field",
+      "x": 17.82960576996387,
+      "y": 16.14604666634682,
+      "owner": null
+    },
+    "cry_028": {
+      "id": "cry_028",
+      "type": "crystal_field",
+      "x": 22.94600363601331,
+      "y": 25.783980295037257,
+      "owner": null
+    },
+    "cry_029": {
+      "id": "cry_029",
+      "type": "crystal_field",
+      "x": 1.6193507797339133,
+      "y": 21.084499319284777,
+      "owner": null
+    },
+    "star_019": {
+      "id": "star_019",
+      "type": "star",
+      "x": 22.038725033292092,
+      "y": 17.91421138981321,
+      "owner": null
+    },
+    "cry_030": {
+      "id": "cry_030",
+      "type": "crystal_field",
+      "x": 5.8311880416108055,
+      "y": 9.251051044503518,
+      "owner": null
+    },
+    "ast_051": {
+      "id": "ast_051",
+      "type": "asteroid_field",
+      "x": 2.9079314848955087,
+      "y": 27.38629724098784,
+      "owner": null
+    },
+    "star_020": {
+      "id": "star_020",
+      "type": "star",
+      "x": 21.397141187605897,
+      "y": 11.86045701702725,
+      "owner": null
+    },
+    "cry_031": {
+      "id": "cry_031",
+      "type": "crystal_field",
+      "x": 13.659288899516609,
+      "y": 27.936178456334584,
+      "owner": null
+    },
+    "ast_052": {
+      "id": "ast_052",
+      "type": "asteroid_field",
+      "x": 26.69436116502361,
+      "y": 7.800544871560999,
+      "owner": null
+    },
+    "ast_053": {
+      "id": "ast_053",
+      "type": "asteroid_field",
+      "x": 27.780627341901877,
+      "y": 17.726074433938763,
+      "owner": null
+    },
+    "cry_032": {
+      "id": "cry_032",
+      "type": "crystal_field",
+      "x": 1.9107366555030798,
+      "y": 7.755454986430174,
+      "owner": null
+    },
+    "ast_054": {
+      "id": "ast_054",
+      "type": "asteroid_field",
+      "x": 9.910338297137258,
+      "y": 16.215900161750817,
+      "owner": null
+    },
+    "star_021": {
+      "id": "star_021",
+      "type": "star",
+      "x": 21.675669458146412,
+      "y": 8.862365301937782,
+      "owner": null
+    },
+    "cry_033": {
+      "id": "cry_033",
+      "type": "crystal_field",
+      "x": 0.18376826682378888,
+      "y": 1.5331759695794172,
+      "owner": null
+    },
+    "ast_055": {
+      "id": "ast_055",
+      "type": "asteroid_field",
+      "x": 28.317714934335708,
+      "y": 15.697797335458656,
+      "owner": null
+    },
+    "star_022": {
+      "id": "star_022",
+      "type": "star",
+      "x": 6.990785089184561,
+      "y": 8.526494393609122,
+      "owner": null
+    },
+    "cry_034": {
+      "id": "cry_034",
+      "type": "crystal_field",
+      "x": 28.471596243200793,
+      "y": 28.1494360645982,
+      "owner": null
+    },
+    "ast_056": {
+      "id": "ast_056",
+      "type": "asteroid_field",
+      "x": 0.444369558128375,
+      "y": 7.599826348571526,
+      "owner": null
+    },
+    "ast_057": {
+      "id": "ast_057",
+      "type": "asteroid_field",
+      "x": 14.400857436928192,
+      "y": 15.976108768315482,
+      "owner": null
+    },
+    "ast_058": {
+      "id": "ast_058",
+      "type": "asteroid_field",
+      "x": 18.510749514538315,
+      "y": 12.848636408897873,
+      "owner": null
+    },
+    "star_023": {
+      "id": "star_023",
+      "type": "star",
+      "x": 27.664613422161263,
+      "y": 2.664149203162798,
+      "owner": null
+    },
+    "star_024": {
+      "id": "star_024",
+      "type": "star",
+      "x": 17.90595115408214,
+      "y": 9.347311168430867,
+      "owner": null
+    },
+    "ast_059": {
+      "id": "ast_059",
+      "type": "asteroid_field",
+      "x": 12.141783837731031,
+      "y": 17.835161849893687,
+      "owner": null
+    },
+    "ast_060": {
+      "id": "ast_060",
+      "type": "asteroid_field",
+      "x": 28.55569379436719,
+      "y": 10.59231700021476,
+      "owner": null
+    },
+    "cry_035": {
+      "id": "cry_035",
+      "type": "crystal_field",
+      "x": 6.563825060425423,
+      "y": 27.80656420996474,
+      "owner": null
+    },
+    "ast_061": {
+      "id": "ast_061",
+      "type": "asteroid_field",
+      "x": 0.4896980345317779,
+      "y": 13.558530209109659,
+      "owner": null
+    },
+    "cry_036": {
+      "id": "cry_036",
+      "type": "crystal_field",
+      "x": 24.08959618332512,
+      "y": 3.5057087780619733,
+      "owner": null
+    },
+    "star_025": {
+      "id": "star_025",
+      "type": "star",
+      "x": 7.437890589026459,
+      "y": 25.561412281780626,
+      "owner": null
+    },
+    "ast_062": {
+      "id": "ast_062",
+      "type": "asteroid_field",
+      "x": 17.289856147451598,
+      "y": 8.008322318791668,
+      "owner": null
+    },
+    "ast_063": {
+      "id": "ast_063",
+      "type": "asteroid_field",
+      "x": 8.080572578065388,
+      "y": 3.5614142453899964,
+      "owner": null
+    },
+    "star_026": {
+      "id": "star_026",
+      "type": "star",
+      "x": 29.05173171083753,
+      "y": 19.898827113472212,
+      "owner": null
+    },
+    "ast_064": {
+      "id": "ast_064",
+      "type": "asteroid_field",
+      "x": 16.20577798126908,
+      "y": 29.379007579811397,
+      "owner": null
+    },
+    "ast_065": {
+      "id": "ast_065",
+      "type": "asteroid_field",
+      "x": 4.933381775418993,
+      "y": 16.669946695484505,
+      "owner": null
+    },
+    "ast_066": {
+      "id": "ast_066",
+      "type": "asteroid_field",
+      "x": 13.025755707352811,
+      "y": 29.980662920466635,
+      "owner": null
+    },
+    "cry_037": {
+      "id": "cry_037",
+      "type": "crystal_field",
+      "x": 10.554246434756273,
+      "y": 14.268584060443963,
+      "owner": null
+    },
+    "star_027": {
+      "id": "star_027",
+      "type": "star",
+      "x": 10.537455843806843,
+      "y": 17.218089548114854,
+      "owner": null
+    },
+    "ast_067": {
+      "id": "ast_067",
+      "type": "asteroid_field",
+      "x": 27.08759122287175,
+      "y": 29.584371602806087,
+      "owner": null
+    },
+    "cry_038": {
+      "id": "cry_038",
+      "type": "crystal_field",
+      "x": 19.495676089545995,
+      "y": 16.072345619724267,
+      "owner": null
+    },
+    "ast_068": {
+      "id": "ast_068",
+      "type": "asteroid_field",
+      "x": 15.207579605867727,
+      "y": 15.191660851562155,
+      "owner": null
+    },
+    "cry_039": {
+      "id": "cry_039",
+      "type": "crystal_field",
+      "x": 26.025085861163678,
+      "y": 22.614411831506484,
+      "owner": null
+    },
+    "star_028": {
+      "id": "star_028",
+      "type": "star",
+      "x": 6.288338668485973,
+      "y": 5.198636385646699,
+      "owner": null
+    },
+    "cry_040": {
+      "id": "cry_040",
+      "type": "crystal_field",
+      "x": 2.3243949756353395,
+      "y": 29.76545963645452,
+      "owner": null
+    },
+    "ast_069": {
+      "id": "ast_069",
+      "type": "asteroid_field",
+      "x": 3.631680413927443,
+      "y": 1.693366629640402,
+      "owner": null
+    },
+    "cry_041": {
+      "id": "cry_041",
+      "type": "crystal_field",
+      "x": 11.7150144593276,
+      "y": 18.77430821552214,
+      "owner": null
+    },
+    "star_029": {
+      "id": "star_029",
+      "type": "star",
+      "x": 14.85750259282272,
+      "y": 28.20738468067381,
+      "owner": null
+    },
+    "star_030": {
+      "id": "star_030",
+      "type": "star",
+      "x": 20.314606566369196,
+      "y": 3.5113536842501674,
+      "owner": null
+    },
+    "ast_070": {
+      "id": "ast_070",
+      "type": "asteroid_field",
+      "x": 25.73890784783348,
+      "y": 23.722414036521652,
+      "owner": null
+    },
+    "ast_071": {
+      "id": "ast_071",
+      "type": "asteroid_field",
+      "x": 28.0240848791047,
+      "y": 22.110523056166542,
+      "owner": null
+    },
+    "cry_042": {
+      "id": "cry_042",
+      "type": "crystal_field",
+      "x": 15.27574889102262,
+      "y": 7.334431606513428,
+      "owner": null
+    },
+    "ast_072": {
+      "id": "ast_072",
+      "type": "asteroid_field",
+      "x": 25.200902172729467,
+      "y": 20.490982092945444,
+      "owner": null
+    },
+    "ast_073": {
+      "id": "ast_073",
+      "type": "asteroid_field",
+      "x": 2.7275046800645573,
+      "y": 9.072290836898611,
+      "owner": null
+    },
+    "cry_043": {
+      "id": "cry_043",
+      "type": "crystal_field",
+      "x": 22.59566321383057,
+      "y": 18.825998881444427,
+      "owner": null
+    },
+    "star_031": {
+      "id": "star_031",
+      "type": "star",
+      "x": 23.618699815410114,
+      "y": 8.443041224487036,
+      "owner": null
+    },
+    "ast_074": {
+      "id": "ast_074",
+      "type": "asteroid_field",
+      "x": 12.384647141356973,
+      "y": 27.58284328406676,
+      "owner": null
+    },
+    "ast_075": {
+      "id": "ast_075",
+      "type": "asteroid_field",
+      "x": 21.616133802122132,
+      "y": 19.078352921159492,
+      "owner": null
+    },
+    "cry_044": {
+      "id": "cry_044",
+      "type": "crystal_field",
+      "x": 20.86204773600987,
+      "y": 14.493950566324836,
+      "owner": null
+    },
+    "ast_076": {
+      "id": "ast_076",
+      "type": "asteroid_field",
+      "x": 25.03098048387823,
+      "y": 5.187592699286186,
+      "owner": null
+    },
+    "ast_077": {
+      "id": "ast_077",
+      "type": "asteroid_field",
+      "x": 9.059704552039873,
+      "y": 9.740427111305461,
+      "owner": null
+    },
+    "cry_045": {
+      "id": "cry_045",
+      "type": "crystal_field",
+      "x": 3.678848554966645,
+      "y": 2.9243577305690205,
+      "owner": null
+    },
+    "cry_046": {
+      "id": "cry_046",
+      "type": "crystal_field",
+      "x": 0.12019362874381434,
+      "y": 21.809601198486874,
+      "owner": null
+    },
+    "star_032": {
+      "id": "star_032",
+      "type": "star",
+      "x": 12.745475332144787,
+      "y": 16.224264510380358,
+      "owner": null
+    },
+    "cry_047": {
+      "id": "cry_047",
+      "type": "crystal_field",
+      "x": 19.219371633644446,
+      "y": 1.8892737071354377,
+      "owner": null
+    },
+    "cry_048": {
+      "id": "cry_048",
+      "type": "crystal_field",
+      "x": 2.7514396733379116,
+      "y": 19.972255455983774,
+      "owner": null
+    },
+    "ast_078": {
+      "id": "ast_078",
+      "type": "asteroid_field",
+      "x": 16.928973082724347,
+      "y": 22.368753605808745,
+      "owner": null
+    },
+    "ast_079": {
+      "id": "ast_079",
+      "type": "asteroid_field",
+      "x": 5.9182980222924595,
+      "y": 17.762402893670643,
+      "owner": null
+    },
+    "ast_080": {
+      "id": "ast_080",
+      "type": "asteroid_field",
+      "x": 9.286327369259874,
+      "y": 15.415528956945952,
+      "owner": null
+    },
+    "ast_081": {
+      "id": "ast_081",
+      "type": "asteroid_field",
+      "x": 28.898450319339183,
+      "y": 23.19472938062618,
+      "owner": null
+    },
+    "cry_049": {
+      "id": "cry_049",
+      "type": "crystal_field",
+      "x": 7.148529455252274,
+      "y": 3.1176967049338242,
+      "owner": null
+    },
+    "ast_082": {
+      "id": "ast_082",
+      "type": "asteroid_field",
+      "x": 28.32691284323337,
+      "y": 11.618028680405187,
+      "owner": null
+    },
+    "star_033": {
+      "id": "star_033",
+      "type": "star",
+      "x": 18.306183884517026,
+      "y": 8.168525872496822,
+      "owner": null
+    },
+    "star_034": {
+      "id": "star_034",
+      "type": "star",
+      "x": 15.440851088206948,
+      "y": 19.021856608217405,
+      "owner": null
+    },
+    "cry_050": {
+      "id": "cry_050",
+      "type": "crystal_field",
+      "x": 27.419504751574948,
+      "y": 6.967793605146857,
+      "owner": null
+    },
+    "star_035": {
+      "id": "star_035",
+      "type": "star",
+      "x": 3.4899112427401198,
+      "y": 8.09800874329213,
+      "owner": null
+    },
+    "cry_051": {
+      "id": "cry_051",
+      "type": "crystal_field",
+      "x": 27.02985950636014,
+      "y": 22.486291796272717,
+      "owner": null
+    },
+    "star_036": {
+      "id": "star_036",
+      "type": "star",
+      "x": 5.072681632346345,
+      "y": 12.148187445144451,
+      "owner": null
+    },
+    "star_037": {
+      "id": "star_037",
+      "type": "star",
+      "x": 11.597194370716007,
+      "y": 8.246306328210526,
+      "owner": null
+    },
+    "ast_083": {
+      "id": "ast_083",
+      "type": "asteroid_field",
+      "x": 13.0872247463514,
+      "y": 24.347893013479876,
+      "owner": null
+    },
+    "cry_052": {
+      "id": "cry_052",
+      "type": "crystal_field",
+      "x": 8.276452097303599,
+      "y": 8.944861359829904,
+      "owner": null
+    },
+    "ast_084": {
+      "id": "ast_084",
+      "type": "asteroid_field",
+      "x": 0.02707108712091799,
+      "y": 19.28238906130586,
+      "owner": null
+    },
+    "cry_053": {
+      "id": "cry_053",
+      "type": "crystal_field",
+      "x": 7.850702010134404,
+      "y": 4.765006929934821,
+      "owner": null
+    },
+    "cry_054": {
+      "id": "cry_054",
+      "type": "crystal_field",
+      "x": 4.059731307869548,
+      "y": 28.449784192222573,
+      "owner": null
+    },
+    "star_038": {
+      "id": "star_038",
+      "type": "star",
+      "x": 12.491184854033076,
+      "y": 21.253207242367093,
+      "owner": null
+    },
+    "ast_085": {
+      "id": "ast_085",
+      "type": "asteroid_field",
+      "x": 2.4764908033649764,
+      "y": 5.901770516745068,
+      "owner": null
+    },
+    "star_039": {
+      "id": "star_039",
+      "type": "star",
+      "x": 19.182803953736514,
+      "y": 0.7503226566800081,
+      "owner": null
+    },
+    "ast_086": {
+      "id": "ast_086",
+      "type": "asteroid_field",
+      "x": 6.279177298694385,
+      "y": 12.257149170596369,
+      "owner": null
+    },
+    "ast_087": {
+      "id": "ast_087",
+      "type": "asteroid_field",
+      "x": 13.549763982450951,
+      "y": 13.40305641884046,
+      "owner": null
+    },
+    "star_040": {
+      "id": "star_040",
+      "type": "star",
+      "x": 7.06092231332459,
+      "y": 26.59956287378452,
+      "owner": null
+    },
+    "ast_088": {
+      "id": "ast_088",
+      "type": "asteroid_field",
+      "x": 22.77875472208433,
+      "y": 3.0771972476327827,
+      "owner": null
+    },
+    "ast_089": {
+      "id": "ast_089",
+      "type": "asteroid_field",
+      "x": 4.1488392305508786,
+      "y": 21.938046573867243,
+      "owner": null
+    },
+    "ast_090": {
+      "id": "ast_090",
+      "type": "asteroid_field",
+      "x": 9.558253181437463,
+      "y": 22.828940509811197,
+      "owner": null
+    },
+    "ast_091": {
+      "id": "ast_091",
+      "type": "asteroid_field",
+      "x": 21.824917344696278,
+      "y": 10.412025363972845,
+      "owner": null
+    },
+    "cry_055": {
+      "id": "cry_055",
+      "type": "crystal_field",
+      "x": 16.9793203955099,
+      "y": 10.571885469141364,
+      "owner": null
+    },
+    "cry_056": {
+      "id": "cry_056",
+      "type": "crystal_field",
+      "x": 25.47694601752257,
+      "y": 3.860626419959914,
+      "owner": null
+    },
+    "ast_092": {
+      "id": "ast_092",
+      "type": "asteroid_field",
+      "x": 27.508754872634096,
+      "y": 1.6414529513099945,
+      "owner": null
+    },
+    "ast_093": {
+      "id": "ast_093",
+      "type": "asteroid_field",
+      "x": 16.848102247256932,
+      "y": 26.258960888379107,
+      "owner": null
+    },
+    "cry_057": {
+      "id": "cry_057",
+      "type": "crystal_field",
+      "x": 18.239480707206962,
+      "y": 6.581055350902768,
+      "owner": null
+    },
+    "ast_094": {
+      "id": "ast_094",
+      "type": "asteroid_field",
+      "x": 23.580774396590005,
+      "y": 4.372419378058062,
+      "owner": null
+    },
+    "cry_058": {
+      "id": "cry_058",
+      "type": "crystal_field",
+      "x": 8.859224227350023,
+      "y": 16.562196448970255,
+      "owner": null
+    },
+    "cry_059": {
+      "id": "cry_059",
+      "type": "crystal_field",
+      "x": 0.34870019972342536,
+      "y": 4.180920625460369,
+      "owner": null
+    },
+    "ast_095": {
+      "id": "ast_095",
+      "type": "asteroid_field",
+      "x": 11.380596671908503,
+      "y": 2.5704703541052485,
+      "owner": null
+    },
+    "ast_096": {
+      "id": "ast_096",
+      "type": "asteroid_field",
+      "x": 0.9897229595155426,
+      "y": 5.292898307062895,
+      "owner": null
+    },
+    "ast_097": {
+      "id": "ast_097",
+      "type": "asteroid_field",
+      "x": 24.332360089762638,
+      "y": 1.3255179726797859,
+      "owner": null
+    },
+    "cry_060": {
+      "id": "cry_060",
+      "type": "crystal_field",
+      "x": 20.69461341655546,
+      "y": 10.244079627981126,
+      "owner": null
+    },
+    "ast_098": {
+      "id": "ast_098",
+      "type": "asteroid_field",
+      "x": 20.545837955618378,
+      "y": 19.734622935173626,
+      "owner": null
+    },
+    "ast_099": {
+      "id": "ast_099",
+      "type": "asteroid_field",
+      "x": 4.1120190012254385,
+      "y": 7.092989911500622,
+      "owner": null
+    },
+    "ast_100": {
+      "id": "ast_100",
+      "type": "asteroid_field",
+      "x": 17.987900562430656,
+      "y": 29.971255599533844,
+      "owner": null
+    }
+  }
+}

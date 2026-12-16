@@ -1,0 +1,24 @@
+{
+  "id": "s1",
+  "status": "active",
+  "turn": 3,
+  "config": {
+    "session_id": "s1",
+    "map_width": 20.0,
+    "map_height": 20.0,
+    "target_location_count": 120,
+    "star_ratio": 0.2,
+    "asteroid_ratio": 0.5,
+    "crystal_ratio": 0.3,
+    "min_distance": 1.0,
+    "seed": 42,
+    "session_turns": null,
+    "spawn_mode": "reserve"
+  },
+  "used_letters": [
+    "A",
+    "B",
+    "C"
+  ],
+  "registration_open": true
+}

@@ -1,0 +1,29 @@
+{
+  "tim": {
+    "login": "tim",
+    "password_hash": "sha256$4a071e1bd7dadac8dd826977c620c468$2692e9dc3a035e30105647c042991d7aacae678969b99a0d32cbeed3f6769186",
+    "letter": "A",
+    "metal": 8,
+    "crystals": 3,
+    "eliminated": false,
+    "pending_spawn": false
+  },
+  "bob": {
+    "login": "bob",
+    "password_hash": "sha256$818ef9bb60bf827eafc0938ce649bf62$c3b3afa205512ad16410848a5ed602a3435a8719e01dddc6016689a2baf7d8af",
+    "letter": "B",
+    "metal": 10,
+    "crystals": 3,
+    "eliminated": false,
+    "pending_spawn": false
+  },
+  "bobik": {
+    "login": "bobik",
+    "password_hash": "sha256$53b7fc8c2655f561a2505de1bb39e54c$c34eecbc9426f3dfb53864faddd84ca9eaa96cf6fc7104b35849aa364669bc99",
+    "letter": "C",
+    "metal": 10,
+    "crystals": 3,
+    "eliminated": false,
+    "pending_spawn": false
+  }
+}
