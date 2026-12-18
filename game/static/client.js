@@ -1,10 +1,11 @@
 // static/client.js
-import { initState, state } from "./state.js";
-import { fetchView } from "./api_client.js";
+import { initState } from "./state.js";
 import { renderAll } from "./map_render.js";
 import { bindInteractions } from "./interaction.js";
 import { bindResourcePanel } from "./resource_panel.js";
 import { bindSaveTurn } from "./save_turn.js";
+import { bindMapView } from "./map_view.js";
+import { bindLogisticsToggle } from "./logistics_view.js";
 
 async function main() {
   const el = document.getElementById("game-view");
@@ -14,6 +15,8 @@ async function main() {
   bindInteractions();
   bindResourcePanel();
   bindSaveTurn();
+  bindMapView();
+  bindLogisticsToggle();
 }
 
 main();

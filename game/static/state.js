@@ -4,6 +4,11 @@ export const state = {
   draft: [],
   selection: null,
   pendingMove: null,
+  hoverMoveTarget: null,
+  previewLogistics: null,
+  showLogistics: false,
+  mapView: { scale: 1.0, offsetX: 0, offsetY: 0 },
+  routeCache: {},
 };
 
 export function initState(view) {
@@ -11,26 +16,18 @@ export function initState(view) {
   state.draft = view.draft ? [...view.draft] : [];
   state.selection = null;
   state.pendingMove = null;
+  state.hoverMoveTarget = null;
+  state.previewLogistics = null;
+  state.routeCache = {};
 }
 
-export function setSelection(sel) {
-  state.selection = sel;
-}
-
-export function setPendingMove(pm) {
-  state.pendingMove = pm;
-}
-
-export function addDraftAction(action) {
-  state.draft.push(action);
-}
-
-export function removeDraftAction(predicate) {
-  state.draft = state.draft.filter((a) => !predicate(a));
-}
-
+export function setSelection(sel) { state.selection = sel; }
+export function setPendingMove(pm) { state.pendingMove = pm; }
+export function setHoverMoveTarget(locId) { state.hoverMoveTarget = locId; }
+export function setPreviewLogistics(locId) { state.previewLogistics = locId; }
+export function setShowLogistics(v) { state.showLogistics = v; }
+export function addDraftAction(action) { state.draft.push(action); }
+export function removeDraftAction(predicate) { state.draft = state.draft.filter((a) => !predicate(a)); }
 export function removeMoveForUnit(unitId) {
-  state.draft = state.draft.filter(
-    (a) => !(a.kind === "move_unit" && a.unit_id === unitId)
-  );
+  state.draft = state.draft.filter((a) => !(a.kind === "move_unit" && a.unit_id === unitId));
 }

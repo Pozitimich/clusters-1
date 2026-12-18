@@ -27,6 +27,7 @@ body { margin: 0; font-family: sans-serif; display: flex; height: 100vh; }
 #context-menu .menu-item:hover { background: #eee; }
 #context-menu .menu-item.disabled { color: #999; cursor: default; }
 #save-turn { margin-top: 12px; }
+#toggle-logistics { margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -38,6 +39,7 @@ $svg
 <div class="turn-info" id="turn-info">Turn: $turn</div>
 $resource_panel
 <button id="save-turn">Save turn</button>
+<button id="toggle-logistics">Show logistics</button>
 </div>
 <script type="application/json" id="game-view">$view_json</script>
 <script type="module" src="/static/client.js"></script>

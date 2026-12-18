@@ -1,5 +1,5 @@
 // static/interaction.js
-import { setSelection, state, removeDraftAction } from "./state.js";
+import { setSelection, state, removeDraftAction, setHoverMoveTarget } from "./state.js";
 import { openBuildingMenu, openSiteMenu, closeContextMenu } from "./building_menu.js";
 import { startMove, tryMoveTo, cancelMove } from "./movement.js";
 import { renderAll } from "./map_render.js";
@@ -9,7 +9,7 @@ export function bindInteractions() {
     const target = ev.target;
     if (target.closest("#context-menu")) return;
 
-        const battleEl = target.closest("[data-battle-location-id]");
+    const battleEl = target.closest("[data-battle-location-id]");
     if (battleEl) {
       const locId = battleEl.getAttribute("data-battle-location-id");
       const targetLogin = battleEl.getAttribute("data-battle-target");
@@ -66,5 +66,15 @@ export function bindInteractions() {
       return;
     }
     closeContextMenu();
+  });
+
+  document.addEventListener("mousemove", (ev) => {
+    if (!state.pendingMove) return;
+    const locEl = ev.target.closest?.("[data-location-id]");
+    const locId = locEl ? locEl.getAttribute("data-location-id") : null;
+    if (locId !== state.hoverMoveTarget) {
+      setHoverMoveTarget(locId);
+      renderAll();
+    }
   });
 }

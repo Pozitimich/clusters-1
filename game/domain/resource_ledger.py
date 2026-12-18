@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from domain.game_rules import GameRules
+from domain.logistics import location_in_logistics_zone
 from domain.models import (
     Action,
     BuildBuildingAction,
@@ -17,7 +18,6 @@ from domain.models import (
 
 @dataclass
 class ResourceProjection:
-    """Три числа для панели ресурсов."""
     current_metal: int = 0
     current_crystals: int = 0
     income_metal: int = 0
@@ -44,11 +44,10 @@ def compute_income(
     game_map: GameMap,
 ) -> tuple[int, int]:
     """
-    Доход за ход от уже существующих зданий игрока:
-    - добытчик на астероидах: +2 металла
-    - добытчик на кристаллах: +2 кристалла
-    - город (shipyard): +1 металл и +1 кристалл
-    Строящиеся в этом ходу объекты доход не приносят.
+    Доход за ход:
+    - город: +1 металл;
+    - добытчик на астероидах/кристаллах: +2 ресурса, но только если
+      локация в зоне логистики, соединённой с вратами.
     """
     metal = 0
     crystals = 0
@@ -56,12 +55,19 @@ def compute_income(
         if b.owner != login:
             continue
 
-        if b.type is BuildingType.SHIPYARD:
-            metal += GameRules.SHIPYARD_INCOME["metal"]
+        if b.type is BuildingType.CITY:
+            metal += GameRules.CITY_INCOME["metal"]
             continue
 
         if b.type is not BuildingType.EXTRACTOR:
             continue
+
+        in_zone, connected = location_in_logistics_zone(
+            login, b.location_id, game_map, buildings
+        )
+        if not (in_zone and connected):
+            continue
+
         loc = game_map.locations.get(b.location_id)
         if loc is None:
             continue
@@ -73,7 +79,6 @@ def compute_income(
 
 
 def action_cost(action: Action) -> tuple[int, int]:
-    """Стоимость действия в (металл, кристаллы)."""
     if isinstance(action, BuildBuildingAction):
         name = action.building_type.value
     elif isinstance(action, ProduceUnitAction):
@@ -91,11 +96,6 @@ def project_resources(
     buildings: list[Building],
     game_map: GameMap,
 ) -> ResourceProjection:
-    """
-    Считает три числа для панели ресурсов по черновику игрока.
-    Доход — от уже существующих зданий (добытчики и города).
-    Затраты — сумма стоимостей действий черновика.
-    """
     income_metal, income_crystals = compute_income(login, buildings, game_map)
     spent_metal = 0
     spent_crystals = 0

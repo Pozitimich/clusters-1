@@ -10,24 +10,33 @@ class GameRules:
     START_LOADOUT: ClassVar[dict] = {
         "metal": START_METAL,
         "crystals": START_CRYSTALS,
-        "buildings": {"shipyard": 1},
+        "buildings": {"city": 1, "shipyard": 1, "gate": 1},
         "units": {"scout": 1},
     }
 
     COST_METAL: ClassVar[dict] = {
         "extractor": 4,
-        "shipyard": 10,
+        "city": 15,
+        "shipyard": 5,
+        "gate": 0,
+        "logistics_hub": 3,
         "scout": 2,
     }
     COST_CRYSTALS: ClassVar[dict] = {
         "extractor": 0,
-        "shipyard": 5,
+        "city": 5,
+        "shipyard": 1,
+        "gate": 5,
+        "logistics_hub": 0,
         "scout": 1,
     }
 
     BUILD_TURNS: ClassVar[dict] = {
         "extractor": 1,
-        "shipyard": 3,
+        "city": 2,
+        "shipyard": 2,
+        "gate": 1,
+        "logistics_hub": 1,
         "scout": 2,
     }
 
@@ -39,14 +48,12 @@ class GameRules:
         "crystal_field": {"crystals": 2},
     }
 
-    SHIPYARD_INCOME: ClassVar[dict] = {
-        "metal": 1
-    }
+    CITY_INCOME: ClassVar[dict] = {"metal": 1}
 
     BUILDABLE_BUILDINGS: ClassVar[dict] = {
-        "star": {"shipyard"},
-        "asteroid_field": {"extractor"},
-        "crystal_field": {"extractor"},
+        "star": {"city", "shipyard", "gate", "logistics_hub"},
+        "asteroid_field": {"extractor", "logistics_hub"},
+        "crystal_field": {"extractor", "logistics_hub"},
     }
 
     TURN_PHASES: ClassVar[tuple] = (
@@ -71,21 +78,27 @@ class GameRules:
     ]
 
     SCORE_WEIGHTS: ClassVar[dict] = {
-        "shipyard": 20,
+        "city": 20,
+        "shipyard": 10,
         "extractor": 6,
+        "gate": 8,
+        "logistics_hub": 4,
         "scout": 16,
         "metal": 1,
         "crystals": 2,
     }
 
-    # Боевая сила
-    UNIT_POWER: ClassVar[dict] = {
-        "scout": 2,
-    }
+    UNIT_POWER: ClassVar[dict] = {"scout": 2}
     BUILDING_POWER: ClassVar[dict] = {
         "extractor": 1,
-        "shipyard": 3,
+        "city": 3,
+        "shipyard": 2,
+        "gate": 1,
+        "logistics_hub": 1,
     }
+
+    LOGISTICS_RADIUS: ClassVar[float] = 4.0
+    LOGISTICS_CONNECT_RADIUS: ClassVar[float] = 2 * LOGISTICS_RADIUS
 
 
 @dataclass
@@ -100,7 +113,7 @@ class SessionConfig:
     min_distance: float
     seed: int | None = None
     session_turns: int | None = None
-    spawn_mode: str = "free"   # "free" | "reserve"
+    spawn_mode: str = "free"
 
 
 def player_color_for_letter(letter: str) -> str:

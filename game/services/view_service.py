@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from domain.game_rules import GameRules, player_color_for_letter
+from domain.logistics import location_in_logistics_zone
 from domain.models import (
     BattleAction,
     BuildBuildingAction,
@@ -114,6 +115,9 @@ class ViewService:
             player_letters=GameRules.PLAYER_LETTERS,
             unit_power=dict(GameRules.UNIT_POWER),
             building_power=dict(GameRules.BUILDING_POWER),
+            logistics_radius=GameRules.LOGISTICS_RADIUS,
+            logistics_connect_radius=2 * GameRules.LOGISTICS_RADIUS,
+            city_income=dict(GameRules.CITY_INCOME),
         )
 
         return GameViewModel(
@@ -139,6 +143,7 @@ class ViewService:
             loc_buildings = [b for b in buildings if b.location_id == loc.id]
             loc_units = [u for u in units if u.location_id == loc.id]
             loc_sites = [c for c in construction_sites if c.location_id == loc.id]
+
             shipyard = next(
                 (b for b in loc_buildings if b.type is BuildingType.SHIPYARD),
                 None,
@@ -149,6 +154,11 @@ class ViewService:
             if owner_login is not None and owner_login in letter_by_login:
                 owner_letter = letter_by_login[owner_login]
                 owner_color = player_color_for_letter(owner_letter)
+
+            _in_zone, connected = location_in_logistics_zone(
+                login, loc.id, game_map, buildings
+            )
+
             result.append(
                 LocationView(
                     id=loc.id,
@@ -180,6 +190,7 @@ class ViewService:
                             ),
                             is_mine=u.owner == login,
                             owner_login=u.owner or "",
+                            route=list(u.route),
                         )
                         for u in loc_units
                     ],
@@ -200,6 +211,7 @@ class ViewService:
                         )
                         for c in loc_sites
                     ],
+                    logistics_connected=connected,
                 )
             )
         return result

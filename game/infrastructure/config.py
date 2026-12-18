@@ -1,13 +1,25 @@
 # infrastructure/config.py
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
 
 
-def _env(name: str, default: str | None = None) -> str | None:
-    return os.environ.get(name, default)
+def _read_config_file() -> dict:
+    # config.json в корне проекта (рядом с game/)
+    candidates = [
+        Path("config.json"),
+        Path(__file__).resolve().parent.parent / "config.json",
+    ]
+    for p in candidates:
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                return {}
+    return {}
 
 
 @dataclass
@@ -19,16 +31,26 @@ class AppConfig:
 
     @classmethod
     def from_env(cls) -> "AppConfig":
-        root = Path(_env("COSMIC_SESSIONS_ROOT", "./sessions") or "./sessions")
-        secret = _env("COSMIC_SECRET")
+        file_cfg = _read_config_file()
+
+        root = os.environ.get("COSMIC_SESSIONS_ROOT") or file_cfg.get("sessions_root")
+        if not root:
+            root = "./sessions"
+        root_path = Path(root)
+        if not root_path.is_absolute():
+            # относительно корня проекта (где лежит config.json / game/)
+            base = Path(__file__).resolve().parent.parent
+            root_path = (base / root_path).resolve()
+
+        secret = os.environ.get("COSMIC_SECRET")
         if not secret:
-            # Для преальфы: генерируем и пишем в лог (см. api/app.py)
             import secrets as _secrets
             secret = _secrets.token_hex(32)
-        admin = _env("COSMIC_ADMIN_TOKEN", "admin")
-        static = Path(_env("COSMIC_STATIC_DIR", "./static") or "./static")
+
+        admin = os.environ.get("COSMIC_ADMIN_TOKEN", "admin")
+        static = Path(os.environ.get("COSMIC_STATIC_DIR", "./static") or "./static")
         return cls(
-            sessions_root=root,
+            sessions_root=root_path,
             secret_key=secret,
             admin_token=admin,
             static_dir=static,

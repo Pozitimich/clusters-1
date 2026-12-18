@@ -24,6 +24,7 @@ from domain.models import (
 )
 from domain.resource_ledger import action_cost, compute_income
 from domain.validation_rules import (
+    _build_route,
     check_battle,
     check_build_building,
     check_cancel_construction,
@@ -58,11 +59,6 @@ class _State:
 
 
 class TurnService:
-    """
-    Глобальное разрешение хода. Атомарно под блокировкой сессии.
-    Фазы: income -> construction -> unit_production -> movement -> battle -> cleanup.
-    """
-
     def __init__(self, session_service: SessionService, sessions_root: Path):
         self.session_service = session_service
         self.sessions_root = sessions_root
@@ -88,9 +84,7 @@ class TurnService:
     def _save_state(self, session_id: str, turn: int, state: _State) -> None:
         d = self.sessions_root / session_id
         snapshot = {
-            "buildings": {
-                bid: building_to_dict(b) for bid, b in state.buildings.items()
-            },
+            "buildings": {bid: building_to_dict(b) for bid, b in state.buildings.items()},
             "units": {uid: unit_to_dict(u) for uid, u in state.units.items()},
             "construction_sites": {
                 sid: {
@@ -153,7 +147,6 @@ class TurnService:
         self._movement_phase(session, state, game_map, drafts, log_repo)
         self._battle_phase(session, state, game_map, drafts, log_repo)
 
-        # Сохраняем map.json, так как owner локаций мог измениться
         MapRepository(d).save_raw(map_to_dict(game_map))
 
         session.turn += 1
@@ -184,7 +177,7 @@ class TurnService:
 
     # ---------- Фазы ----------
 
-    def _income_phase(self, session: Session, state: _State, game_map: GameMap) -> None:
+    def _income_phase(self, session, state, game_map):
         for login, player in session.players.items():
             income_m, income_c = compute_income(
                 login, list(state.buildings.values()), game_map
@@ -209,22 +202,29 @@ class TurnService:
                 owner=cs.owner,
                 location_id=cs.location_id,
             )
+            if cs.type_name == "city":
+                for bid, b in list(state.buildings.items()):
+                    if (
+                        b.location_id == cs.location_id
+                        and b.owner == cs.owner
+                        and b.type is BuildingType.LOGISTICS_HUB
+                    ):
+                        state.buildings.pop(bid, None)
+                for s_id, s in list(state.construction_sites.items()):
+                    if (
+                        s.location_id == cs.location_id
+                        and s.owner == cs.owner
+                        and s.target_kind == "building"
+                        and s.type_name == "logistics_hub"
+                    ):
+                        state.construction_sites.pop(s_id, None)
 
-    def _construction_phase(
-        self,
-        session: Session,
-        state: _State,
-        game_map: GameMap,
-        drafts: dict[str, list[Action]],
-        log_repo: LogRepository,
-    ) -> None:
+    def _construction_phase(self, session, state, game_map, drafts, log_repo):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if isinstance(action, BuildBuildingAction):
                     reason = check_build_building(
-                        login,
-                        action,
-                        game_map,
+                        login, action, game_map,
                         list(state.buildings.values()),
                         list(state.units.values()),
                     )
@@ -233,6 +233,22 @@ class TurnService:
                         continue
                     player = session.players[login]
                     cost_m, cost_c = action_cost(action)
+                    if action.building_type is BuildingType.CITY:
+                        has_hub = any(
+                            b.location_id == action.location_id
+                            and b.owner == login
+                            and b.type is BuildingType.LOGISTICS_HUB
+                            for b in state.buildings.values()
+                        ) or any(
+                            cs.location_id == action.location_id
+                            and cs.owner == login
+                            and cs.target_kind == "building"
+                            and cs.type_name == "logistics_hub"
+                            for cs in state.construction_sites.values()
+                        )
+                        if has_hub:
+                            cost_m = max(0, cost_m - GameRules.COST_METAL["logistics_hub"])
+                            cost_c = max(0, cost_c - GameRules.COST_CRYSTALS["logistics_hub"])
                     if player.metal < cost_m or player.crystals < cost_c:
                         self._log_rejected(
                             log_repo, session, login, action, "insufficient resources"
@@ -252,8 +268,7 @@ class TurnService:
                     )
                 elif isinstance(action, CancelConstructionAction):
                     reason = check_cancel_construction(
-                        login,
-                        action,
+                        login, action,
                         list(state.construction_sites.values()),
                         session.turn,
                     )
@@ -266,22 +281,13 @@ class TurnService:
                     player.crystals += GameRules.COST_CRYSTALS.get(cs.type_name, 0)
         self._advance_building_sites(state)
 
-    def _unit_production_phase(
-        self,
-        session: Session,
-        state: _State,
-        game_map: GameMap,
-        drafts: dict[str, list[Action]],
-        log_repo: LogRepository,
-    ) -> None:
+    def _unit_production_phase(self, session, state, game_map, drafts, log_repo):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, ProduceUnitAction):
                     continue
                 reason = check_produce_unit(
-                    login,
-                    action,
-                    game_map,
+                    login, action, game_map,
                     list(state.buildings.values()),
                     list(state.construction_sites.values()),
                 )
@@ -324,21 +330,15 @@ class TurnService:
                 location_id=cs.location_id,
             )
 
-    def _movement_phase(
-        self,
-        session: Session,
-        state: _State,
-        game_map: GameMap,
-        drafts: dict[str, list[Action]],
-        log_repo: LogRepository,
-    ) -> None:
+    def _movement_phase(self, session, state, game_map, drafts, log_repo):
         moved_units: set[str] = set()
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, MoveUnitAction):
                     continue
                 reason = check_move_unit(
-                    login, action, game_map, list(state.units.values()), moved_units
+                    login, action, game_map,
+                    list(state.units.values()), moved_units,
                 )
                 if reason is not None:
                     self._log_rejected(log_repo, session, login, action, reason)
@@ -347,26 +347,33 @@ class TurnService:
                 if unit is None:
                     self._log_rejected(log_repo, session, login, action, "unit disappeared")
                     continue
-                unit.location_id = action.target_location_id
+                source = game_map.locations.get(unit.location_id)
+                target = game_map.locations.get(action.target_location_id)
+                if source and target:
+                    dist = ((source.x - target.x) ** 2 + (source.y - target.y) ** 2) ** 0.5
+                    if dist <= GameRules.SCOUT_RANGE:
+                        unit.location_id = action.target_location_id
+                        unit.route = []
+                    else:
+                        unit.route = _build_route(
+                            unit.location_id, action.target_location_id, game_map
+                        )
                 moved_units.add(unit.id)
 
-    def _battle_phase(
-        self,
-        session: Session,
-        state: _State,
-        game_map: GameMap,
-        drafts: dict[str, list[Action]],
-        log_repo: LogRepository,
-    ) -> None:
+        for unit in state.units.values():
+            if not unit.route:
+                continue
+            next_loc = unit.route.pop(0)
+            unit.location_id = next_loc
+
+    def _battle_phase(self, session, state, game_map, drafts, log_repo):
         battles: list[tuple[str, str, str | None]] = []
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, BattleAction):
                     continue
                 reason = check_battle(
-                    login,
-                    action,
-                    game_map,
+                    login, action, game_map,
                     list(state.buildings.values()),
                     list(state.units.values()),
                 )
@@ -390,7 +397,6 @@ class TurnService:
                 if len(enemies) == 1:
                     target_login = enemies[0]
                 elif len(enemies) == 0 and neutral_buildings:
-                    # захват нейтральных зданий
                     for b in neutral_buildings:
                         b.owner = attacker
                     log_repo.append(
@@ -410,9 +416,7 @@ class TurnService:
                 target_login = target
 
             result = resolve_battle(
-                attacker,
-                target_login,
-                location_id,
+                attacker, target_login, location_id,
                 list(state.buildings.values()),
                 list(state.units.values()),
             )
@@ -437,18 +441,17 @@ class TurnService:
 
     def _recompute_location_owners(self, state: _State, game_map: GameMap) -> None:
         for loc in game_map.locations.values():
-            shipyard = next(
+            city_or_ship = next(
                 (
                     b for b in state.buildings.values()
-                    if b.location_id == loc.id and b.type is BuildingType.SHIPYARD
+                    if b.location_id == loc.id
+                    and b.type in (BuildingType.CITY, BuildingType.SHIPYARD)
                 ),
                 None,
             )
-            loc.owner = shipyard.owner if shipyard is not None else None
+            loc.owner = city_or_ship.owner if city_or_ship is not None else None
 
-    def _remove_players_without_shipyard(
-        self, session: Session, state: _State, log_repo: LogRepository
-    ) -> None:
+    def _remove_players_without_shipyard(self, session, state, log_repo):
         for login in list(session.players.keys()):
             has_shipyard = any(
                 b.owner == login and b.type is BuildingType.SHIPYARD
@@ -473,9 +476,7 @@ class TurnService:
                 },
             )
 
-    # ---------- Утилиты ----------
-
-    def _log_rejected(self, log_repo, session, login, action, reason) -> None:
+    def _log_rejected(self, log_repo, session, login, action, reason):
         log_repo.append(
             session.turn,
             {

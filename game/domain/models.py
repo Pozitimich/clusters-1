@@ -25,7 +25,10 @@ class LocationType(str, Enum):
 
 class BuildingType(str, Enum):
     EXTRACTOR = "extractor"
+    CITY = "city"
     SHIPYARD = "shipyard"
+    GATE = "gate"
+    LOGISTICS_HUB = "logistics_hub"
 
 
 class UnitType(str, Enum):
@@ -114,6 +117,8 @@ class Unit:
     type: UnitType
     owner: str
     location_id: str
+    # Маршрут долгосрочного перемещения: список id локаций (без текущей)
+    route: list[str] = field(default_factory=list)
 
 
 @dataclass

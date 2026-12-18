@@ -1,5 +1,5 @@
 // static/building_menu.js
-import { buildableOn, costFor } from "./rules.js";
+import { buildableOn, costFor, logisticsRadius } from "./rules.js";
 import {
   canBuildAt,
   canProduceAt,
@@ -12,6 +12,7 @@ import {
   activeBuildingConstructionSiteAt,
   busyTurnsLeftForUnit,
   busyTurnsLeftForBuilding,
+  cityCostWithHub,
 } from "./validation.js";
 import { addDraftAction, removeDraftAction, state } from "./state.js";
 import { renderAll } from "./map_render.js";
@@ -25,8 +26,10 @@ function positionMenuAtCursor(x, y) {
   menu.style.top = `${y + pad}px`;
 }
 
-function costTitle(typeName) {
-  const c = costFor(typeName);
+function costTitle(typeName, locationId) {
+  const c = typeName === "city" && locationId
+    ? cityCostWithHub(locationId)
+    : costFor(typeName);
   const parts = [];
   if (c.metal) parts.push(`${c.metal} metal`);
   if (c.crystals) parts.push(`${c.crystals} crystal${c.crystals === 1 ? "" : "s"}`);
@@ -37,14 +40,30 @@ function addMenuItem(menu, text, opts = {}) {
   const item = document.createElement("div");
   item.className = "menu-item" + (opts.disabled ? " disabled" : "");
   item.textContent = text;
-  if (opts.hover) {
-    item.addEventListener("mouseenter", () => { item.textContent = opts.hover; });
-    item.addEventListener("mouseleave", () => { item.textContent = text; });
+  if (opts.hover || opts.onHover) {
+    item.addEventListener("mouseenter", () => {
+      if (opts.hover) item.textContent = opts.hover;
+      if (opts.onHover) opts.onHover();
+    });
+    item.addEventListener("mouseleave", () => {
+      item.textContent = text;
+      if (opts.onLeave) opts.onLeave();
+    });
   }
   if (opts.title) item.title = opts.title;
   if (!opts.disabled && opts.onClick) item.onclick = opts.onClick;
   menu.appendChild(item);
   return item;
+}
+
+function previewLogistics(locationId) {
+  state.previewLogistics = locationId;
+  renderAll();
+}
+
+function clearPreview() {
+  state.previewLogistics = null;
+  renderAll();
 }
 
 export function openBuildingMenu(locationId, clientX, clientY) {
@@ -56,10 +75,14 @@ export function openBuildingMenu(locationId, clientX, clientY) {
   positionMenuAtCursor(clientX, clientY);
 
   for (const t of buildableOn(loc.type)) {
-    const cost = costTitle(t);
+    const cost = costTitle(t, locationId);
+    const isLogistics = t === "city" || t === "logistics_hub";
+
     if (canBuildAt(locationId, t)) {
       addMenuItem(menu, `Build ${t}`, {
         hover: cost,
+        onHover: isLogistics ? () => previewLogistics(locationId) : null,
+        onLeave: isLogistics ? clearPreview : null,
         onClick: () => {
           addDraftAction({ kind: "build_building", location_id: locationId, type_name: t });
           closeContextMenu();
@@ -68,6 +91,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       });
       continue;
     }
+
     const draftBuild = activeDraftBuildingAt(locationId, t);
     if (draftBuild) {
       const turns = busyTurnsLeftForBuilding(locationId, t);
@@ -83,6 +107,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       });
       continue;
     }
+
     const site = activeBuildingConstructionSiteAt(locationId, t);
     if (site && site.cancellable) {
       addMenuItem(menu, `Cancel build ${t} (${site.turns_left} turns)`, {
@@ -95,6 +120,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       });
       continue;
     }
+
     let reason = "Unavailable";
     if (site && !site.cancellable) {
       reason = `Building in progress (${site.turns_left} turns)`;
@@ -102,6 +128,8 @@ export function openBuildingMenu(locationId, clientX, clientY) {
     addMenuItem(menu, `Build ${t}`, {
       disabled: true,
       hover: `${cost} — ${reason}`,
+      onHover: isLogistics ? () => previewLogistics(locationId) : null,
+      onLeave: isLogistics ? clearPreview : null,
     });
   }
 
@@ -172,11 +200,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
           addMenuItem(menu, battleText, {
             hover: `${own} vs ${enemy}`,
             onClick: () => {
-              addDraftAction({
-                kind: "battle",
-                location_id: locationId,
-                target_login: target,
-              });
+              addDraftAction({ kind: "battle", location_id: locationId, target_login: target });
               closeContextMenu();
               renderAll();
             },
@@ -217,12 +241,8 @@ export function openBuildingMenu(locationId, clientX, clientY) {
           ? (target ? `Отменить бой с ${enemyInfo.letter}` : "Отменить захват")
           : (target ? `Бой с ${enemyInfo.letter}` : "Захватить здания");
         item.textContent = label;
-        item.addEventListener("mouseenter", () => {
-          item.textContent = `${own} vs ${enemy}`;
-        });
-        item.addEventListener("mouseleave", () => {
-          item.textContent = label;
-        });
+        item.addEventListener("mouseenter", () => { item.textContent = `${own} vs ${enemy}`; });
+        item.addEventListener("mouseleave", () => { item.textContent = label; });
         item.onclick = (ev) => {
           ev.stopPropagation();
           if (already) {
@@ -233,11 +253,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
                 a.target_login === target
             );
           } else {
-            addDraftAction({
-              kind: "battle",
-              location_id: locationId,
-              target_login: target,
-            });
+            addDraftAction({ kind: "battle", location_id: locationId, target_login: target });
           }
           closeContextMenu();
           renderAll();
@@ -246,12 +262,8 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       }
 
       if (submenu.children.length > 0) {
-        sub.addEventListener("mouseenter", () => {
-          submenu.style.display = "block";
-        });
-        sub.addEventListener("mouseleave", () => {
-          submenu.style.display = "none";
-        });
+        sub.addEventListener("mouseenter", () => { submenu.style.display = "block"; });
+        sub.addEventListener("mouseleave", () => { submenu.style.display = "none"; });
         menu.appendChild(sub);
       }
     }
@@ -277,6 +289,7 @@ export function openSiteMenu(siteId, clientX, clientY) {
 }
 
 export function closeContextMenu() {
+  clearPreview();
   const menu = document.getElementById("context-menu");
   if (menu) menu.style.display = "none";
 }

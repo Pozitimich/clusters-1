@@ -32,13 +32,6 @@ def _next_id(prefix: str, store: dict) -> str:
 
 
 class StartPlacementService:
-    """
-    Ставит стартовый набор игрока на случайную свободную звезду.
-    Стартовый набор берётся из GameRules.START_LOADOUT.
-    id зданий и юнитов генерируются по глобальному снапшоту,
-    чтобы не перезаписывать чужие объекты.
-    """
-
     def __init__(self, session_service: SessionService, sessions_root: Path):
         self.session_service = session_service
         self.sessions_root = sessions_root
@@ -60,23 +53,22 @@ class StartPlacementService:
         existing_units = snapshot.setdefault("units", {})
         existing_sites = snapshot.setdefault("construction_sites", {})
 
-        occupied_location_ids = set()
+        occupied = set()
         for b in existing_buildings.values():
-            occupied_location_ids.add(b.get("location_id"))
+            occupied.add(b.get("location_id"))
         for u in existing_units.values():
-            occupied_location_ids.add(u.get("location_id"))
+            occupied.add(u.get("location_id"))
         for c in existing_sites.values():
-            occupied_location_ids.add(c.get("location_id"))
+            occupied.add(c.get("location_id"))
 
         free_stars = [
             loc for loc in game_map.locations.values()
             if loc.type is LocationType.STAR
-            and loc.id not in occupied_location_ids
+            and loc.id not in occupied
             and loc.owner is None
         ]
 
         use_reserve = session.config.spawn_mode == "reserve" or not free_stars
-
         if use_reserve:
             if not game_map.reserve_locations:
                 raise NoFreeStarAvailable()
@@ -90,7 +82,6 @@ class StartPlacementService:
             star = rng.choice(free_stars)
 
         star.owner = login
-
         player = session.players[login]
         loadout = GameRules.START_LOADOUT
         player.metal = loadout["metal"]

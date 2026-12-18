@@ -40,6 +40,7 @@ class UnitView:
     owner_color: str
     is_mine: bool
     owner_login: str = ""
+    route: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +66,7 @@ class LocationView:
     buildings: list[BuildingView] = field(default_factory=list)
     units: list[UnitView] = field(default_factory=list)
     construction_sites: list[ConstructionSiteView] = field(default_factory=list)
+    logistics_connected: bool = False
 
 
 @dataclass
@@ -98,6 +100,9 @@ class RulesView:
     player_letters: str
     unit_power: dict
     building_power: dict
+    logistics_radius: float
+    city_income: dict
+    logistics_connect_radius: float = 0.0
 
 
 @dataclass
@@ -138,6 +143,7 @@ class GameViewModel:
                     "buildings": [b.__dict__ for b in loc.buildings],
                     "units": [u.__dict__ for u in loc.units],
                     "construction_sites": [c.__dict__ for c in loc.construction_sites],
+                    "logistics_connected": loc.logistics_connected,
                 }
                 for loc in self.locations
             ],
@@ -156,5 +162,8 @@ class GameViewModel:
                 "player_letters": self.rules.player_letters,
                 "unit_power": self.rules.unit_power,
                 "building_power": self.rules.building_power,
+                "logistics_radius": self.rules.logistics_radius,
+                "logistics_connect_radius": self.rules.logistics_connect_radius,
+                "city_income": self.rules.city_income,
             },
         }

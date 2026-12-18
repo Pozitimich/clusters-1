@@ -1,6 +1,7 @@
 // static/map_render.js
 import { state } from "./state.js";
-import { scoutRange } from "./rules.js";
+import { scoutRange, logisticsRadius, logisticsConnectRadius } from "./rules.js";
+import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const SCALE = 40;
@@ -9,6 +10,7 @@ const px = (v) => v * SCALE;
 const UNIT_SLOT = 10;
 const BUILDING_SLOT = 10;
 const ICON_R = 16;
+const LOGI_STROKE = 1;
 
 const LOCATION_STYLE = {
   star: { fill: "#ffe680", symbol: "★" },
@@ -16,27 +18,216 @@ const LOCATION_STYLE = {
   crystal_field: { fill: "#a0e0ff", symbol: "◆" },
 };
 
-function unitPos(loc, unit) {
-  const idx = loc.units.findIndex((u) => u.id === unit.id);
-  const i = idx >= 0 ? idx : 0;
+function routeFor(sourceId, targetId) {
+  if (!state.routeCache) state.routeCache = {};
+  const key = `${sourceId}->${targetId}`;
+  if (state.routeCache[key] !== undefined) return state.routeCache[key];
+  const r = buildRoute(sourceId, targetId);
+  state.routeCache[key] = r;
+  return r;
+}
+
+function sortedUnits(loc) {
+  return [...loc.units].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+function unitPosByIndex(loc, i) {
   return {
     x: px(loc.x) + 18 + (i % 3) * UNIT_SLOT,
     y: px(loc.y) + 18 + Math.floor(i / 3) * UNIT_SLOT,
   };
 }
 
-function draftUnitPos(loc, draftIndex, existingUnitsCount) {
-  const i = existingUnitsCount + draftIndex;
-  return {
-    x: px(loc.x) + 18 + (i % 3) * UNIT_SLOT,
-    y: px(loc.y) + 18 + Math.floor(i / 3) * UNIT_SLOT,
-  };
+function unitPos(loc, unit) {
+  const units = sortedUnits(loc);
+  const idx = units.findIndex((u) => u.id === unit.id);
+  return unitPosByIndex(loc, idx >= 0 ? idx : 0);
+}
+
+function drawPolyline(root, points, dashed = true) {
+  if (points.length < 2) return;
+  const line = document.createElementNS(SVG_NS, "polyline");
+  line.setAttribute("points", points.map((p) => `${p.x},${p.y}`).join(" "));
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "#1e90ff");
+  line.setAttribute("stroke-width", "1");
+  if (dashed) line.setAttribute("stroke-dasharray", "3 3");
+  root.appendChild(line);
+}
+
+function logisticsCentersFor(login) {
+  const res = [];
+  for (const loc of state.view.locations) {
+    const hasCenter = loc.buildings.some(
+      (b) => b.is_mine && (b.type === "city" || b.type === "logistics_hub")
+    );
+    if (hasCenter) {
+      res.push({
+        id: loc.id,
+        x: px(loc.x),
+        y: px(loc.y),
+        connected: !!loc.logistics_connected,
+      });
+    }
+  }
+  return res;
+}
+
+function componentsOf(centers) {
+  const R2 = logisticsConnectRadius() * SCALE;
+  const seen = new Set();
+  const comps = [];
+  for (const c of centers) {
+    if (seen.has(c.id)) continue;
+    const stack = [c];
+    seen.add(c.id);
+    const comp = [];
+    while (stack.length) {
+      const cur = stack.pop();
+      comp.push(cur);
+      for (const other of centers) {
+        if (seen.has(other.id)) continue;
+        const d = Math.hypot(cur.x - other.x, cur.y - other.y);
+        if (d <= R2) {
+          seen.add(other.id);
+          stack.push(other);
+        }
+      }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+
+function previewConnectsToGate(locationId) {
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  if (!loc) return false;
+  const R2 = logisticsConnectRadius();
+  for (const other of state.view.locations) {
+    const hasGate = other.buildings.some((b) => b.is_mine && b.type === "gate");
+    const hasConnectedCenter =
+      other.logistics_connected &&
+      other.buildings.some((b) => b.is_mine && (b.type === "city" || b.type === "logistics_hub"));
+    if (!hasGate && !hasConnectedCenter) continue;
+    const d = Math.hypot(loc.x - other.x, loc.y - other.y);
+    if (d <= R2) return true;
+  }
+  return false;
+}
+
+function drawLogisticsContours(root) {
+  const showAll = state.showLogistics;
+  const previewId = state.previewLogistics;
+  const radius = logisticsRadius() * SCALE;
+  const connectRadius = logisticsConnectRadius() * SCALE;
+
+  if (showAll) {
+    const centers = logisticsCentersFor();
+    const comps = componentsOf(centers);
+
+    // основные окружности по компонентам
+    let maskIndex = 0;
+    for (const comp of comps) {
+      const defs = document.createElementNS(SVG_NS, "defs");
+      const mask = document.createElementNS(SVG_NS, "mask");
+      const maskId = `logi-mask-${maskIndex++}`;
+      mask.setAttribute("id", maskId);
+      const bg = document.createElementNS(SVG_NS, "rect");
+      bg.setAttribute("x", "-100000");
+      bg.setAttribute("y", "-100000");
+      bg.setAttribute("width", "200000");
+      bg.setAttribute("height", "200000");
+      bg.setAttribute("fill", "white");
+      mask.appendChild(bg);
+      for (const c of comp) {
+        const inner = document.createElementNS(SVG_NS, "circle");
+        inner.setAttribute("cx", c.x);
+        inner.setAttribute("cy", c.y);
+        inner.setAttribute("r", String(Math.max(0, radius - LOGI_STROKE)));
+        inner.setAttribute("fill", "black");
+        mask.appendChild(inner);
+      }
+      defs.appendChild(mask);
+      root.appendChild(defs);
+
+      for (const c of comp) {
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", c.x);
+        circle.setAttribute("cy", c.y);
+        circle.setAttribute("r", String(radius));
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", c.connected ? "#2e8b57" : "#999999");
+        circle.setAttribute("stroke-width", "1");
+        circle.setAttribute("mask", `url(#${maskId})`);
+        root.appendChild(circle);
+      }
+    }
+
+    // зона 2R (поверх)
+    {
+      const defs2 = document.createElementNS(SVG_NS, "defs");
+      const mask2 = document.createElementNS(SVG_NS, "mask");
+      mask2.setAttribute("id", "logi-connect-mask");
+      const bg2 = document.createElementNS(SVG_NS, "rect");
+      bg2.setAttribute("x", "-100000");
+      bg2.setAttribute("y", "-100000");
+      bg2.setAttribute("width", "200000");
+      bg2.setAttribute("height", "200000");
+      bg2.setAttribute("fill", "white");
+      mask2.appendChild(bg2);
+      for (const c of centers) {
+        const inner = document.createElementNS(SVG_NS, "circle");
+        inner.setAttribute("cx", c.x);
+        inner.setAttribute("cy", c.y);
+        inner.setAttribute("r", String(Math.max(0, connectRadius - LOGI_STROKE)));
+        inner.setAttribute("fill", "black");
+        mask2.appendChild(inner);
+      }
+      defs2.appendChild(mask2);
+      root.appendChild(defs2);
+
+      for (const c of centers) {
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", c.x);
+        circle.setAttribute("cy", c.y);
+        circle.setAttribute("r", String(connectRadius));
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", "#7a7aff");
+        circle.setAttribute("stroke-width", "1.5");
+        circle.setAttribute("stroke-dasharray", "6 4");
+        circle.setAttribute("mask", "url(#logi-connect-mask)");
+        root.appendChild(circle);
+      }
+    }
+  }
+
+  if (previewId) {
+    const loc = state.view.locations.find((l) => l.id === previewId);
+    if (loc) {
+      const connects = previewConnectsToGate(previewId);
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", px(loc.x));
+      c.setAttribute("cy", px(loc.y));
+      c.setAttribute("r", String(radius));
+      c.setAttribute("fill", "none");
+      c.setAttribute("stroke", connects ? "#2e8b57" : "#999999");
+      c.setAttribute("stroke-width", "1.5");
+      c.setAttribute("stroke-dasharray", "6 4");
+      root.appendChild(c);
+    }
+  }
 }
 
 function clearAndRender() {
   const svg = document.querySelector("svg.map");
   if (!svg) return;
   while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const root = document.createElementNS(SVG_NS, "g");
+  root.setAttribute("class", "map-root");
+  svg.appendChild(root);
+
+  drawLogisticsContours(root);
 
   for (const loc of state.view.locations) {
     const cx = px(loc.x);
@@ -99,20 +290,20 @@ function clearAndRender() {
       }
     });
 
-    loc.units.forEach((u, i) => {
-      const ux = cx + 18 + (i % 3) * UNIT_SLOT;
-      const uy = cy + 18 + Math.floor(i / 3) * UNIT_SLOT;
+    const units = sortedUnits(loc);
+    units.forEach((u, i) => {
+      const pos = unitPosByIndex(loc, i);
       const c = document.createElementNS(SVG_NS, "circle");
       c.setAttribute("data-unit-id", u.id);
-      c.setAttribute("cx", ux);
-      c.setAttribute("cy", uy);
+      c.setAttribute("cx", pos.x);
+      c.setAttribute("cy", pos.y);
       c.setAttribute("r", "4");
       c.setAttribute("fill", u.is_mine ? "#1e90ff" : "#87cefa");
       g.appendChild(c);
       if (!u.is_mine) {
         const t = document.createElementNS(SVG_NS, "text");
-        t.setAttribute("x", ux);
-        t.setAttribute("y", uy - 6);
+        t.setAttribute("x", pos.x);
+        t.setAttribute("y", pos.y - 6);
         t.setAttribute("font-size", "8");
         t.setAttribute("fill", u.owner_color);
         t.textContent = u.owner_letter;
@@ -122,12 +313,11 @@ function clearAndRender() {
 
     loc.construction_sites.forEach((c, i) => {
       if (c.target_kind === "unit") {
-        const ux = cx + 18 + (i % 3) * UNIT_SLOT;
-        const uy = cy + 18 + Math.floor(i / 3) * UNIT_SLOT;
+        const pos = unitPosByIndex(loc, units.length + i);
         const circ = document.createElementNS(SVG_NS, "circle");
         circ.setAttribute("data-site-id", c.id);
-        circ.setAttribute("cx", ux);
-        circ.setAttribute("cy", uy);
+        circ.setAttribute("cx", pos.x);
+        circ.setAttribute("cy", pos.y);
         circ.setAttribute("r", "4");
         circ.setAttribute("fill", "none");
         circ.setAttribute("stroke", "#1e90ff");
@@ -168,9 +358,8 @@ function clearAndRender() {
     const draftUnits = state.draft.filter(
       (a) => a.kind === "produce_unit" && a.location_id === loc.id
     );
-    const existingUnitsCount = loc.units.length;
     draftUnits.forEach((a, i) => {
-      const pos = draftUnitPos(loc, i, existingUnitsCount);
+      const pos = unitPosByIndex(loc, units.length + i);
       const c = document.createElementNS(SVG_NS, "circle");
       c.setAttribute("cx", pos.x);
       c.setAttribute("cy", pos.y);
@@ -182,8 +371,6 @@ function clearAndRender() {
       g.appendChild(c);
     });
 
-    // Иконка боя из черновика
-        // Иконки боёв из черновика (по одной на target_login)
     const draftBattles = state.draft.filter(
       (a) => a.kind === "battle" && a.location_id === loc.id
     );
@@ -211,7 +398,22 @@ function clearAndRender() {
       g.appendChild(t);
     });
 
-    svg.appendChild(g);
+    root.appendChild(g);
+  }
+
+  // Маршруты юнитов (из view)
+  for (const loc of state.view.locations) {
+    const units = sortedUnits(loc);
+    for (const u of units) {
+      if (!u.route || u.route.length === 0) continue;
+      const from = unitPos(loc, u);
+      const pts = [{ x: from.x, y: from.y }];
+      for (const rid of u.route) {
+        const rl = state.view.locations.find((l) => l.id === rid);
+        if (rl) pts.push({ x: px(rl.x), y: px(rl.y) });
+      }
+      drawPolyline(root, pts);
+    }
   }
 
   if (state.pendingMove) {
@@ -228,7 +430,7 @@ function clearAndRender() {
       c.setAttribute("stroke", "#1e90ff");
       c.setAttribute("stroke-width", "1");
       c.setAttribute("stroke-dasharray", "4 4");
-      svg.appendChild(c);
+      root.appendChild(c);
     }
   }
 
@@ -241,18 +443,67 @@ function clearAndRender() {
     if (!src || !dst) continue;
     const unit = src.units.find((u) => u.id === a.unit_id);
     const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
-    const line = document.createElementNS(SVG_NS, "line");
-    line.setAttribute("x1", from.x);
-    line.setAttribute("y1", from.y);
-    line.setAttribute("x2", px(dst.x));
-    line.setAttribute("y2", px(dst.y));
-    line.setAttribute("stroke", "#1e90ff");
-    line.setAttribute("stroke-width", "1");
-    svg.appendChild(line);
+    const route = routeFor(src.id, dst.id);
+    if (route.length > 0) {
+      const pts = [{ x: from.x, y: from.y }];
+      for (const rid of route) {
+        const rl = state.view.locations.find((l) => l.id === rid);
+        if (rl) pts.push({ x: px(rl.x), y: px(rl.y) });
+      }
+      drawPolyline(root, pts);
+    } else {
+      const line = document.createElementNS(SVG_NS, "line");
+      line.setAttribute("x1", from.x);
+      line.setAttribute("y1", from.y);
+      line.setAttribute("x2", px(dst.x));
+      line.setAttribute("y2", px(dst.y));
+      line.setAttribute("stroke", "#1e90ff");
+      line.setAttribute("stroke-width", "1");
+      root.appendChild(line);
+    }
+  }
+
+  if (
+    state.pendingMove &&
+    state.hoverMoveTarget &&
+    state.hoverMoveTarget !== state.pendingMove.sourceLocationId
+  ) {
+    const src = state.view.locations.find(
+      (l) => l.id === state.pendingMove.sourceLocationId
+    );
+    const dst = state.view.locations.find((l) => l.id === state.hoverMoveTarget);
+    if (src && dst) {
+      const unit = src.units.find((u) => u.id === state.pendingMove.unitId);
+      const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
+      const route = routeFor(src.id, dst.id);
+      if (route.length > 0) {
+        const pts = [{ x: from.x, y: from.y }];
+        for (const rid of route) {
+          const rl = state.view.locations.find((l) => l.id === rid);
+          if (rl) pts.push({ x: px(rl.x), y: px(rl.y) });
+        }
+        drawPolyline(root, pts);
+      } else {
+        const d = Math.hypot(src.x - dst.x, src.y - dst.y);
+        if (d <= scoutRange()) {
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("class", "hover-move-path");
+          line.setAttribute("x1", from.x);
+          line.setAttribute("y1", from.y);
+          line.setAttribute("x2", px(dst.x));
+          line.setAttribute("y2", px(dst.y));
+          line.setAttribute("stroke", "#1e90ff");
+          line.setAttribute("stroke-width", "1");
+          line.setAttribute("stroke-dasharray", "3 3");
+          root.appendChild(line);
+        }
+      }
+    }
   }
 }
 
 export function renderAll() {
+  state.routeCache = {};
   clearAndRender();
   window.dispatchEvent(new CustomEvent("draft-updated"));
 }

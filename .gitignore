@@ -1,1 +1,4 @@
 desktop.ini
+__pycache__/
+*.py[cod]
+/game/sessions/

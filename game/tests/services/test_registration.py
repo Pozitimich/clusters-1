@@ -1,6 +1,7 @@
+# tests/services/test_registration.py
 import pytest
 
-from domain.errors import NoFreeStarAvailable, RegistrationClosed
+from domain.errors import NoFreeLetterAvailable, NoFreeStarAvailable, RegistrationClosed
 from domain.models import SessionStatus
 
 
@@ -36,10 +37,10 @@ def test_register_fails_when_no_free_star(services, basic_config):
     sessions.create_session(basic_config)
 
     raised = False
-    for i in range(1000):
+    for i in range(52):
         try:
             reg.register(basic_config.session_id, f"u{i}", "pw")
-        except NoFreeStarAvailable:
+        except (NoFreeStarAvailable, NoFreeLetterAvailable):
             raised = True
             break
     assert raised

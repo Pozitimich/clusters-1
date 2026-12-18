@@ -34,6 +34,10 @@ function hasOwnShipyard(locationId) {
   return ownBuildingsAt(locationId).some((b) => b.type === "shipyard");
 }
 
+function hasOwnCity(locationId) {
+  return ownBuildingsAt(locationId).some((b) => b.type === "city");
+}
+
 function hasForeignBuilding(locationId) {
   return enemyBuildingsAt(locationId).length > 0;
 }
@@ -93,10 +97,8 @@ export function enemyOwnersAt(locationId) {
   for (const b of loc.buildings) {
     if (!b.is_mine && b.owner_login) owners.set(b.owner_login, b.owner_letter);
   }
-  const neutralBuildings = loc.buildings.filter(
-    (b) => !b.is_mine && !b.owner_login
-  );
   const result = Array.from(owners.entries()).map(([login, letter]) => ({ login, letter }));
+  const neutralBuildings = loc.buildings.filter((b) => !b.is_mine && !b.owner_login);
   if (neutralBuildings.length > 0) {
     result.push({ login: null, letter: "—" });
   }
@@ -117,6 +119,7 @@ export function powerAgainst(locationId, targetLogin) {
     const p = buildingPower(b.type);
     if (b.is_mine) own += p;
     else if (targetLogin !== null && b.owner_login === targetLogin) enemy += p;
+    else if (targetLogin === null && !b.owner_login) enemy += p;
   }
   return { own, enemy };
 }
@@ -128,22 +131,17 @@ export function canBattleAgainst(locationId, targetLogin) {
   if (ownUnits.length === 0) return false;
 
   if (targetLogin === null) {
-    // нейтральные здания: нет чужих юнитов и нет чужих зданий с владельцем
     const enemyUnits = loc.units.filter((u) => !u.is_mine);
-    const enemyBuildings = loc.buildings.filter(
-      (b) => !b.is_mine && b.owner_login
-    );
-    const neutralBuildings = loc.buildings.filter(
-      (b) => !b.is_mine && !b.owner_login
-    );
+    const enemyBuildings = loc.buildings.filter((b) => !b.is_mine && b.owner_login);
+    const neutralBuildings = loc.buildings.filter((b) => !b.is_mine && !b.owner_login);
     if (enemyUnits.length > 0 || enemyBuildings.length > 0) return false;
-    return neutralBuildings.length > 0;
+    if (neutralBuildings.length === 0) return false;
+    const { own, enemy } = powerAgainst(locationId, null);
+    return own >= enemy;
   }
 
   const targetUnits = loc.units.filter((u) => u.owner_login === targetLogin);
-  const targetBuildings = loc.buildings.filter(
-    (b) => b.owner_login === targetLogin
-  );
+  const targetBuildings = loc.buildings.filter((b) => b.owner_login === targetLogin);
   if (targetUnits.length === 0 && targetBuildings.length === 0) return false;
   const { own, enemy } = powerAgainst(locationId, targetLogin);
   if (own < enemy) return false;
@@ -158,7 +156,13 @@ export function projection() {
   let spentMetal = 0;
   let spentCrystals = 0;
   for (const a of state.draft) {
-    if (a.kind === "build_building" || a.kind === "produce_unit") {
+    if (a.kind === "build_building") {
+      const c = a.type_name === "city"
+        ? cityCostWithHub(a.location_id)
+        : costFor(a.type_name);
+      spentMetal += c.metal;
+      spentCrystals += c.crystals;
+    } else if (a.kind === "produce_unit") {
       const c = costFor(a.type_name);
       spentMetal += c.metal;
       spentCrystals += c.crystals;
@@ -178,7 +182,7 @@ export function projection() {
       expected: p.crystals.current + incomeCrystals - spentCrystals,
     },
   };
-}
+} 
 
 export function canAfford(typeName) {
   const c = costFor(typeName);
@@ -197,9 +201,16 @@ export function canBuildAt(locationId, typeName) {
   if (draftHasBuildingAt(locationId, typeName)) return false;
   if (hasForeignBuilding(locationId)) return false;
   if (!hasOwnObject(locationId)) return false;
+
+  if (loc.type === "star") {
+    if (typeName === "shipyard" && !hasOwnCity(locationId)) return false;
+    if (typeName === "gate" && !hasOwnCity(locationId)) return false;
+  }
+  if (typeName === "logistics_hub" && hasOwnCity(locationId)) return false;
+
   const { own, enemy } = sidePower(locationId);
   if (own < enemy) return false;
-  if (!canAfford(typeName)) return false;
+  if (!canAffordFor(locationId, typeName)) return false;
   return true;
 }
 
@@ -209,6 +220,41 @@ export function canProduceAt(locationId, typeName) {
   if (draftHasUnitProductionAt(locationId)) return false;
   if (!canAfford(typeName)) return false;
   return true;
+}
+
+export function buildRoute(sourceId, targetId) {
+  const byId = new Map(state.view.locations.map((l) => [l.id, l]));
+  const target = byId.get(targetId);
+  if (!target) return [];
+  const route = [];
+  let currentId = sourceId;
+  let guard = 0;
+  while (currentId !== targetId && guard < 200) {
+    guard += 1;
+    const cur = byId.get(currentId);
+    if (!cur) break;
+    const candidates = state.view.locations.filter((l) => {
+      if (l.id === currentId) return false;
+      const d = Math.hypot(l.x - cur.x, l.y - cur.y);
+      return d <= scoutRange();
+    });
+    if (candidates.length === 0) break;
+    let best = null;
+    let bestDist = Infinity;
+    for (const c of candidates) {
+      const d = Math.hypot(c.x - target.x, c.y - target.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    route.push(best.id);
+    currentId = best.id;
+  }
+  if (route.length === 0 || route[route.length - 1] !== targetId) {
+    return [];
+  }
+  return route;
 }
 
 export function canMoveUnit(unitId, targetLocationId) {
@@ -222,7 +268,9 @@ export function canMoveUnit(unitId, targetLocationId) {
   const dx = unitLoc.x - target.x;
   const dy = unitLoc.y - target.y;
   const dist = Math.hypot(dx, dy);
-  return dist <= scoutRange();
+  if (dist <= scoutRange()) return true;
+  const route = buildRoute(unitLoc.id, targetLocationId);
+  return route.length > 0;
 }
 
 export function canCancelSite(siteId) {
@@ -285,4 +333,28 @@ export function busyTurnsLeftForBuilding(locationId, typeName) {
   const site = activeBuildingConstructionSiteAt(locationId, typeName);
   if (site) return site.turns_left;
   return 0;
+}
+
+export function cityCostWithHub(locationId) {
+  const c = costFor("city");
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  const hasHub =
+    (loc?.buildings || []).some((b) => b.is_mine && b.type === "logistics_hub") ||
+    (loc?.construction_sites || []).some(
+      (s) => s.is_mine && s.target_kind === "building" && s.type_name === "logistics_hub"
+    );
+  if (!hasHub) return c;
+  return {
+    metal: Math.max(0, c.metal - (rules().cost_metal["logistics_hub"] || 0)),
+    crystals: Math.max(0, c.crystals - (rules().cost_crystals["logistics_hub"] || 0)),
+  };
+}
+
+export function canAffordFor(locationId, typeName) {
+  const c = typeName === "city" ? cityCostWithHub(locationId) : costFor(typeName);
+  const proj = projection();
+  return (
+    proj.metal.expected - c.metal >= 0 &&
+    proj.crystals.expected - c.crystals >= 0
+  );
 }

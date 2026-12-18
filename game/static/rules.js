@@ -43,3 +43,15 @@ export function unitPower(typeName) {
 export function buildingPower(typeName) {
   return rules().building_power[typeName] || 0;
 }
+
+export function logisticsRadius() {
+  return rules().logistics_radius || 6.0;
+}
+
+export function logisticsConnectRadius() {
+  return rules().logistics_connect_radius || (logisticsRadius() * 2);
+}
+
+export function cityIncome() {
+  return rules().city_income || { metal: 1 };
+}

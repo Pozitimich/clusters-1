@@ -135,6 +135,7 @@ def unit_to_dict(u: Unit) -> dict:
         "type": u.type.value,
         "owner": u.owner,
         "location_id": u.location_id,
+        "route": list(u.route),
     }
 
 
@@ -144,4 +145,5 @@ def unit_from_dict(d: dict) -> Unit:
         type=UnitType(d["type"]),
         owner=d["owner"],
         location_id=d["location_id"],
+        route=list(d.get("route", [])),
     )

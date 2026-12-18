@@ -28,32 +28,13 @@ class ActionValidation:
     reason: str | None = None
 
 
-def _has_any_building_at(
-    location_id: str,
-    buildings: list[Building],
-    owner: str | None = None,
-) -> bool:
-    if owner is None:
-        return any(b.location_id == location_id for b in buildings)
-    return any(b.location_id == location_id and b.owner == owner for b in buildings)
-
-
-def _has_foreign_building(
-    login: str,
-    location_id: str,
-    buildings: list[Building],
-) -> bool:
+def _has_foreign_building(login, location_id, buildings):
     return any(
         b.location_id == location_id and b.owner != login for b in buildings
     )
 
 
-def _has_own_building_of_type(
-    login: str,
-    location_id: str,
-    building_type: BuildingType,
-    buildings: list[Building],
-) -> bool:
+def _has_own_building_of_type(login, location_id, building_type, buildings):
     return any(
         b.owner == login
         and b.location_id == location_id
@@ -62,13 +43,15 @@ def _has_own_building_of_type(
     )
 
 
-def _has_own_shipyard(
-    login: str,
-    location_id: str,
-    buildings: list[Building],
-) -> bool:
+def _has_own_shipyard(login, location_id, buildings):
     return _has_own_building_of_type(
         login, location_id, BuildingType.SHIPYARD, buildings
+    )
+
+
+def _has_own_city(login, location_id, buildings):
+    return _has_own_building_of_type(
+        login, location_id, BuildingType.CITY, buildings
     )
 
 
@@ -82,7 +65,7 @@ def side_power(login, location_id, buildings, units):
         if u.owner == login:
             own += p
         else:
-            enemy += p   # сюда попадут и нейтральные (owner None)
+            enemy += p
     for b in buildings:
         if b.location_id != location_id:
             continue
@@ -90,7 +73,7 @@ def side_power(login, location_id, buildings, units):
         if b.owner == login:
             own += p
         else:
-            enemy += p   # нейтральные тоже
+            enemy += p
     return own, enemy
 
 
@@ -103,9 +86,7 @@ def power_against(login, target_login, location_id, buildings, units):
         p = GameRules.UNIT_POWER.get(u.type.value, 0)
         if u.owner == login:
             own += p
-        elif target_login is None:
-            pass  # нейтральных юнитов не бывает
-        elif u.owner == target_login:
+        elif target_login is not None and u.owner == target_login:
             enemy += p
     for b in buildings:
         if b.location_id != location_id:
@@ -113,13 +94,14 @@ def power_against(login, target_login, location_id, buildings, units):
         p = GameRules.BUILDING_POWER.get(b.type.value, 0)
         if b.owner == login:
             own += p
-        elif target_login is None and b.owner is None or b.owner == target_login:
+        elif target_login is None and b.owner is None:
+            enemy += p
+        elif b.owner == target_login:
             enemy += p
     return own, enemy
 
 
-def owners_on_location(location_id: str, buildings, units) -> list[str]:
-    """Все логины, у которых есть объекты на локации (кроме ничьих)."""
+def owners_on_location(location_id, buildings, units):
     owners = set()
     for u in units:
         if u.location_id == location_id and u.owner is not None:
@@ -130,7 +112,7 @@ def owners_on_location(location_id: str, buildings, units) -> list[str]:
     return sorted(owners)
 
 
-def _has_own_object(login: str, location_id: str, buildings, units) -> bool:
+def _has_own_object(login, location_id, buildings, units):
     return any(
         u.location_id == location_id and u.owner == login for u in units
     ) or any(
@@ -138,20 +120,15 @@ def _has_own_object(login: str, location_id: str, buildings, units) -> bool:
     )
 
 
-def check_build_building(
-    login: str,
-    action: BuildBuildingAction,
-    game_map: GameMap,
-    buildings: list[Building],
-    units: list[Unit],
-) -> str | None:
+def check_build_building(login, action, game_map, buildings, units):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
 
+    bname = action.building_type.value
     allowed = GameRules.BUILDABLE_BUILDINGS.get(loc.type.value, set())
-    if action.building_type.value not in allowed:
-        return f"building {action.building_type.value} not allowed on {loc.type.value}"
+    if bname not in allowed:
+        return f"building {bname} not allowed on {loc.type.value}"
 
     if _has_own_building_of_type(
         login, action.location_id, action.building_type, buildings
@@ -164,6 +141,18 @@ def check_build_building(
     if not _has_own_object(login, action.location_id, buildings, units):
         return "no own object at this location"
 
+    if loc.type is LocationType.STAR:
+        if action.building_type is BuildingType.SHIPYARD:
+            if not _has_own_city(login, action.location_id, buildings):
+                return "city must be built before shipyard"
+        if action.building_type is BuildingType.GATE:
+            if not _has_own_city(login, action.location_id, buildings):
+                return "gate requires city"
+
+    if action.building_type is BuildingType.LOGISTICS_HUB:
+        if _has_own_city(login, action.location_id, buildings):
+            return "logistics hub not allowed in a location with city"
+
     own_power, enemy_power = side_power(
         login, action.location_id, buildings, units
     )
@@ -173,13 +162,7 @@ def check_build_building(
     return None
 
 
-def check_produce_unit(
-    login: str,
-    action: ProduceUnitAction,
-    game_map: GameMap,
-    buildings: list[Building],
-    construction_sites: list[ConstructionSite],
-) -> str | None:
+def check_produce_unit(login, action, game_map, buildings, construction_sites):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
@@ -196,13 +179,31 @@ def check_produce_unit(
     return None
 
 
-def check_move_unit(
-    login: str,
-    action: MoveUnitAction,
-    game_map: GameMap,
-    units: list[Unit],
-    drafts_with_moves: set[str],
-) -> str | None:
+def _build_route(source_id, target_id, game_map):
+    route = []
+    current = source_id
+    target = game_map.locations[target_id]
+    guard = 0
+    while current != target_id and guard < 200:
+        guard += 1
+        cur = game_map.locations[current]
+        candidates = [
+            loc for loc in game_map.locations.values()
+            if loc.id != current
+            and math.hypot(loc.x - cur.x, loc.y - cur.y) <= GameRules.SCOUT_RANGE
+        ]
+        if not candidates:
+            return []
+        nxt = min(
+            candidates,
+            key=lambda l: math.hypot(l.x - target.x, l.y - target.y),
+        )
+        route.append(nxt.id)
+        current = nxt.id
+    return route if route and route[-1] == target_id else []
+
+
+def check_move_unit(login, action, game_map, units, drafts_with_moves):
     unit = next((u for u in units if u.id == action.unit_id), None)
     if unit is None:
         return "unit does not exist"
@@ -216,18 +217,18 @@ def check_move_unit(
     source = game_map.locations.get(unit.location_id)
     if source is None:
         return "unit source location does not exist"
+    if source.id == target.id:
+        return "unit is already at this location"
     dist = math.hypot(source.x - target.x, source.y - target.y)
-    if dist > GameRules.SCOUT_RANGE:
-        return f"target is too far ({dist:.2f} > {GameRules.SCOUT_RANGE})"
+    if dist <= GameRules.SCOUT_RANGE:
+        return None
+    route = _build_route(source.id, target.id, game_map)
+    if not route:
+        return "target is unreachable"
     return None
 
 
-def check_cancel_construction(
-    login: str,
-    action: CancelConstructionAction,
-    construction_sites: list[ConstructionSite],
-    current_turn: int,
-) -> str | None:
+def check_cancel_construction(login, action, construction_sites, current_turn):
     site = next(
         (cs for cs in construction_sites if cs.id == action.construction_site_id),
         None,
@@ -241,34 +242,24 @@ def check_cancel_construction(
     return None
 
 
-def check_battle(
-    login: str,
-    action: BattleAction,
-    game_map: GameMap,
-    buildings: list[Building],
-    units: list[Unit],
-) -> str | None:
+def check_battle(login, action, game_map, buildings, units):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
-
     own_units = [
         u for u in units
         if u.location_id == action.location_id and u.owner == login
     ]
     if not own_units:
         return "no own units at this location"
-
     owners = owners_on_location(action.location_id, buildings, units)
     enemies = [o for o in owners if o != login]
     neutral_buildings = [
         b for b in buildings
         if b.location_id == action.location_id and b.owner is None
     ]
-
     if not enemies and not neutral_buildings:
         return "no enemy objects at this location"
-
     if action.target_login is not None:
         if action.target_login == login:
             return "cannot fight yourself"
@@ -288,7 +279,6 @@ def check_battle(
             if not target_units:
                 return "tie without enemy units: battle not allowed"
         return None
-
     if len(enemies) == 1:
         return None
     if len(enemies) > 1:
