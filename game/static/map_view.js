@@ -1,29 +1,69 @@
 // static/map_view.js
 import { state } from "./state.js";
+import { SCALE } from "./map_render.js";
 
-const MIN_SCALE = 1.0;
 const MAX_SCALE = 4.0;
+// Поля вокруг контента карты (в единицах viewBox), чтобы иконки локаций,
+// здания, юниты и подписи у краёв не обрезались.
+const MARGIN = 48;
 
 let dragging = false;
 let dragStart = { x: 0, y: 0 };
 let dragOffsetStart = { x: 0, y: 0 };
 
-function clampOffset() {
+function getMetrics() {
   const pane = document.querySelector(".map-pane");
   const svg = document.querySelector("svg.map");
-  if (!pane || !svg) return;
+  if (!pane || !svg) return null;
   const paneRect = pane.getBoundingClientRect();
   const vb = svg.viewBox.baseVal;
   const baseW = vb && vb.width ? vb.width : 800;
   const baseH = vb && vb.height ? vb.height : 800;
-  const { scale } = state.mapView;
-  const scaledW = baseW * scale;
-  const scaledH = baseH * scale;
+  const effScale = Math.min(paneRect.width / baseW, paneRect.height / baseH);
+  const padX = (paneRect.width - baseW * effScale) / 2;
+  const padY = (paneRect.height - baseH * effScale) / 2;
 
-  const minX = Math.min(0, paneRect.width - scaledW);
-  const minY = Math.min(0, paneRect.height - scaledH);
-  state.mapView.offsetX = Math.min(0, Math.max(minX, state.mapView.offsetX));
-  state.mapView.offsetY = Math.min(0, Math.max(minY, state.mapView.offsetY));
+  const mapW = (state.view?.map_width || 0) * SCALE;
+  const mapH = (state.view?.map_height || 0) * SCALE;
+  return { paneRect, baseW, baseH, effScale, padX, padY, mapW, mapH };
+}
+
+function minScaleForFit(m) {
+  if (!m || !m.mapW || !m.mapH) return 1.0;
+  const contentW = m.mapW + 2 * MARGIN;
+  const contentH = m.mapH + 2 * MARGIN;
+  const fitW = m.baseW / contentW;
+  const fitH = m.baseH / contentH;
+  return Math.min(1.0, fitW, fitH);
+}
+
+function clampOffset() {
+  const m = getMetrics();
+  if (!m) return;
+  const { paneRect, effScale, padX, padY, mapW, mapH } = m;
+
+  const { scale } = state.mapView;
+  // Контент с полями: x in [-MARGIN, mapW + MARGIN], y in [-MARGIN, mapH + MARGIN].
+  const contentX0 = -MARGIN;
+  const contentX1 = mapW + MARGIN;
+  const contentY0 = -MARGIN;
+  const contentY1 = mapH + MARGIN;
+
+  const maxOffsetX = -padX / effScale - contentX0 * scale;
+  const minOffsetX = (paneRect.width - padX) / effScale - contentX1 * scale;
+  const maxOffsetY = -padY / effScale - contentY0 * scale;
+  const minOffsetY = (paneRect.height - padY) / effScale - contentY1 * scale;
+
+  if (minOffsetX > maxOffsetX) {
+    state.mapView.offsetX = (minOffsetX + maxOffsetX) / 2;
+  } else {
+    state.mapView.offsetX = Math.min(maxOffsetX, Math.max(minOffsetX, state.mapView.offsetX));
+  }
+  if (minOffsetY > maxOffsetY) {
+    state.mapView.offsetY = (minOffsetY + maxOffsetY) / 2;
+  } else {
+    state.mapView.offsetY = Math.min(maxOffsetY, Math.max(minOffsetY, state.mapView.offsetY));
+  }
 }
 
 export function applyMapTransform() {
@@ -45,18 +85,34 @@ export function bindMapView() {
   const svg = document.querySelector("svg.map");
   if (!pane || !svg) return;
 
+  const m0 = getMetrics();
+  if (m0) {
+    const fit = minScaleForFit(m0);
+    if (state.mapView.scale < fit) state.mapView.scale = fit;
+  }
+
   pane.addEventListener("wheel", (ev) => {
     ev.preventDefault();
+    const m = getMetrics();
+    if (!m) return;
     const rect = pane.getBoundingClientRect();
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
+
     const oldScale = state.mapView.scale;
     const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
-    const newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, oldScale * factor));
-    const k = newScale / oldScale;
-    state.mapView.offsetX = mx - (mx - state.mapView.offsetX) * k;
-    state.mapView.offsetY = my - (my - state.mapView.offsetY) * k;
+    const fit = minScaleForFit(m);
+    const newScale = Math.min(MAX_SCALE, Math.max(fit, oldScale * factor));
+    if (newScale === oldScale) return;
+
+    const xView = (mx - m.padX) / m.effScale;
+    const yView = (my - m.padY) / m.effScale;
+    const xContent = (xView - state.mapView.offsetX) / oldScale;
+    const yContent = (yView - state.mapView.offsetY) / oldScale;
+
     state.mapView.scale = newScale;
+    state.mapView.offsetX = xView - xContent * newScale;
+    state.mapView.offsetY = yView - yContent * newScale;
     applyMapTransform();
   }, { passive: false });
 
@@ -73,8 +129,10 @@ export function bindMapView() {
 
   document.addEventListener("mousemove", (ev) => {
     if (!dragging) return;
-    const dx = ev.clientX - dragStart.x;
-    const dy = ev.clientY - dragStart.y;
+    const m = getMetrics();
+    if (!m) return;
+    const dx = (ev.clientX - dragStart.x) / m.effScale;
+    const dy = (ev.clientY - dragStart.y) / m.effScale;
     state.mapView.offsetX = dragOffsetStart.x + dx;
     state.mapView.offsetY = dragOffsetStart.y + dy;
     applyMapTransform();
@@ -82,5 +140,17 @@ export function bindMapView() {
 
   document.addEventListener("mouseup", () => {
     dragging = false;
+    applyMapTransform();
+  });
+
+  applyMapTransform();
+  window.addEventListener("map-rendered", applyMapTransform);
+  window.addEventListener("resize", () => {
+    const m = getMetrics();
+    if (m) {
+      const fit = minScaleForFit(m);
+      if (state.mapView.scale < fit) state.mapView.scale = fit;
+    }
+    applyMapTransform();
   });
 }

@@ -120,7 +120,9 @@ def save_draft(
         session.turn, ctx.login, raw_actions
     )
     actions = _parse_actions(raw_actions)
-    result = validation_service.validate(session_id, ctx.login, actions)
+    result = validation_service.validate(
+        session_id, ctx.login, actions, build_available=False
+    )
 
     # Автоматический ход, если все игроки прислали черновики
     turn_service = request.app.state.turn_service
@@ -130,8 +132,11 @@ def save_draft(
         # не ломаем ответ клиенту из-за ошибки автохода
         pass
 
+    session_after = session_service.load_session(session_id)
     return {
         "ok": True,
+        "turn": session_after.turn,
+        "status": session_after.status.value,
         "projection": {
             "metal": {
                 "current": result.projection.current_metal,

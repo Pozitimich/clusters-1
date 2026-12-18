@@ -1,6 +1,7 @@
 # services/order_validation_service.py
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,8 @@ from domain.models import (
 from domain.resource_ledger import ResourceProjection, project_resources
 from domain.validation_rules import (
     ActionValidation,
+    build_neighbor_graph,
+    build_reachable_from,
     check_battle,
     check_build_building,
     check_cancel_construction,
@@ -35,6 +38,7 @@ from infrastructure.serialization import (
     map_from_dict,
     unit_from_dict,
 )
+
 from services.session_service import SessionService
 
 
@@ -64,7 +68,13 @@ class OrderValidationService:
         ]
         return game_map, buildings, units, construction_sites
 
-    def validate(self, session_id: str, login: str, actions: list) -> ValidationResult:
+    def validate(
+        self,
+        session_id: str,
+        login: str,
+        actions: list,
+        build_available: bool = True,
+    ) -> ValidationResult:
         session = self.session_service.load_session(session_id)
         game_map, buildings, units, construction_sites = self._load_state(
             session_id, session.turn
@@ -80,6 +90,8 @@ class OrderValidationService:
             game_map=game_map,
         )
 
+        neighbor_graph = build_neighbor_graph(game_map)
+
         drafts_with_moves: set[str] = set()
         results: list[ActionValidation] = []
         for idx, action in enumerate(actions):
@@ -92,7 +104,8 @@ class OrderValidationService:
                 )
             elif isinstance(action, MoveUnitAction):
                 reason = check_move_unit(
-                    login, action, game_map, units, drafts_with_moves
+                    login, action, game_map, units, drafts_with_moves,
+                    neighbor_graph=neighbor_graph,
                 )
                 if reason is None:
                     drafts_with_moves.add(action.unit_id)
@@ -112,8 +125,13 @@ class OrderValidationService:
                 ActionValidation(index=idx, available=reason is None, reason=reason)
             )
 
-        available = self._build_available_actions(
-            login, game_map, buildings, units, construction_sites
+        available = (
+            self._build_available_actions(
+                login, game_map, buildings, units, construction_sites,
+                neighbor_graph=neighbor_graph,
+            )
+            if build_available
+            else []
         )
         return ValidationResult(
             projection=projection,
@@ -128,6 +146,7 @@ class OrderValidationService:
         buildings: list[Building],
         units: list[Unit],
         construction_sites: list[ConstructionSite],
+        neighbor_graph: dict[str, list[str]] | None = None,
     ) -> list[ActionDescriptor]:
         result: list[ActionDescriptor] = []
 
@@ -159,27 +178,29 @@ class OrderValidationService:
                     )
                 )
 
+        if neighbor_graph is None:
+            neighbor_graph = build_neighbor_graph(game_map)
+
         for unit in units:
             if unit.owner != login:
                 continue
-            source = game_map.locations.get(unit.location_id)
-            if source is None:
+            if unit.location_id not in game_map.locations:
                 continue
-            for loc in game_map.locations.values():
-                if loc.id == unit.location_id:
+            reachable = build_reachable_from(unit.location_id, neighbor_graph)
+            reachable.discard(unit.location_id)
+            for loc_id in sorted(reachable):
+                loc = game_map.locations.get(loc_id)
+                if loc is None:
                     continue
-                probe = MoveUnitAction(unit_id=unit.id, target_location_id=loc.id)
-                if check_move_unit(login, probe, game_map, units, set()) is None:
-                    result.append(
-                        ActionDescriptor(
-                            kind="move_unit",
-                            location_id=loc.id,
-                            type_name=unit.type.value,
-                            label=f"Move {unit.id} to {loc.id}",
-                        )
+                result.append(
+                    ActionDescriptor(
+                        kind="move_unit",
+                        location_id=loc.id,
+                        type_name=unit.type.value,
+                        label=f"Move {unit.id} to {loc.id}",
                     )
+                )
 
-        # Бой: по одной записи на каждого противника на локации
         for loc in game_map.locations.values():
             owners = owners_on_location(loc.id, buildings, units)
             for enemy in owners:
@@ -197,3 +218,4 @@ class OrderValidationService:
                     )
 
         return result
+

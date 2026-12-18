@@ -179,31 +179,89 @@ def check_produce_unit(login, action, game_map, buildings, construction_sites):
     return None
 
 
-def _build_route(source_id, target_id, game_map):
-    route = []
-    current = source_id
-    target = game_map.locations[target_id]
-    guard = 0
-    while current != target_id and guard < 200:
-        guard += 1
-        cur = game_map.locations[current]
-        candidates = [
-            loc for loc in game_map.locations.values()
-            if loc.id != current
-            and math.hypot(loc.x - cur.x, loc.y - cur.y) <= GameRules.SCOUT_RANGE
-        ]
-        if not candidates:
-            return []
-        nxt = min(
-            candidates,
-            key=lambda l: math.hypot(l.x - target.x, l.y - target.y),
-        )
-        route.append(nxt.id)
-        current = nxt.id
-    return route if route and route[-1] == target_id else []
+def build_neighbor_graph(game_map: GameMap) -> dict[str, list[str]]:
+    """
+    Граф соседства локаций: две локации — соседи, если расстояние между
+    ними <= SCOUT_RANGE. Строится один раз за O(N^2).
+    """
+    locs = list(game_map.locations.values())
+    r = GameRules.SCOUT_RANGE
+    graph: dict[str, list[str]] = {loc.id: [] for loc in locs}
+    for i, a in enumerate(locs):
+        for b in locs[i + 1:]:
+            if math.hypot(a.x - b.x, a.y - b.y) <= r:
+                graph[a.id].append(b.id)
+                graph[b.id].append(a.id)
+    return graph
 
 
-def check_move_unit(login, action, game_map, units, drafts_with_moves):
+def _build_route(
+    source_id: str,
+    target_id: str,
+    game_map: GameMap,
+    neighbor_graph: dict[str, list[str]] | None = None,
+) -> list[str]:
+    """
+    Кратчайший по числу шагов маршрут от source_id до target_id по графу
+    соседства (BFS). Возвращает список id локаций (без source, включая target).
+    Пустой список, если цель недостижима.
+    """
+    if source_id == target_id:
+        return []
+    if neighbor_graph is None:
+        neighbor_graph = build_neighbor_graph(game_map)
+    if target_id not in game_map.locations:
+        return []
+
+    from collections import deque
+
+    prev: dict[str, str | None] = {source_id: None}
+    queue: deque[str] = deque([source_id])
+    while queue:
+        cur = queue.popleft()
+        for nxt in neighbor_graph.get(cur, []):
+            if nxt in prev:
+                continue
+            prev[nxt] = cur
+            if nxt == target_id:
+                # восстановить путь
+                route: list[str] = []
+                node: str | None = target_id
+                while node is not None and node != source_id:
+                    route.append(node)
+                    node = prev[node]
+                route.reverse()
+                return route
+            queue.append(nxt)
+    return []
+
+
+def build_reachable_from(
+    source_id: str,
+    neighbor_graph: dict[str, list[str]],
+) -> set[str]:
+    """Множество локаций, достижимых из source_id за любое число шагов."""
+    from collections import deque
+
+    seen = {source_id}
+    queue: deque[str] = deque([source_id])
+    while queue:
+        cur = queue.popleft()
+        for nxt in neighbor_graph.get(cur, []):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return seen
+
+
+def check_move_unit(
+    login,
+    action,
+    game_map,
+    units,
+    drafts_with_moves,
+    neighbor_graph=None,
+):
     unit = next((u for u in units if u.id == action.unit_id), None)
     if unit is None:
         return "unit does not exist"
@@ -222,7 +280,7 @@ def check_move_unit(login, action, game_map, units, drafts_with_moves):
     dist = math.hypot(source.x - target.x, source.y - target.y)
     if dist <= GameRules.SCOUT_RANGE:
         return None
-    route = _build_route(source.id, target.id, game_map)
+    route = _build_route(source.id, target.id, game_map, neighbor_graph)
     if not route:
         return "target is unreachable"
     return None

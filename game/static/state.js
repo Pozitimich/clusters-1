@@ -6,7 +6,7 @@ export const state = {
   pendingMove: null,
   hoverMoveTarget: null,
   previewLogistics: null,
-  showLogistics: false,
+  logisticsMode: "off", // "off" | "r1" | "r2"
   mapView: { scale: 1.0, offsetX: 0, offsetY: 0 },
   routeCache: {},
 };
@@ -19,13 +19,14 @@ export function initState(view) {
   state.hoverMoveTarget = null;
   state.previewLogistics = null;
   state.routeCache = {};
+  state._neighborGraph = null;
 }
 
 export function setSelection(sel) { state.selection = sel; }
 export function setPendingMove(pm) { state.pendingMove = pm; }
 export function setHoverMoveTarget(locId) { state.hoverMoveTarget = locId; }
 export function setPreviewLogistics(locId) { state.previewLogistics = locId; }
-export function setShowLogistics(v) { state.showLogistics = v; }
+export function setLogisticsMode(mode) { state.logisticsMode = mode; }
 export function addDraftAction(action) { state.draft.push(action); }
 export function removeDraftAction(predicate) { state.draft = state.draft.filter((a) => !predicate(a)); }
 export function removeMoveForUnit(unitId) {

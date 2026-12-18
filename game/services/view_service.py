@@ -1,6 +1,7 @@
 # services/view_service.py
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from domain.game_rules import GameRules, player_color_for_letter
@@ -36,6 +37,7 @@ from rendering.view_model import (
     RulesView,
     UnitView,
 )
+
 from services.order_validation_service import OrderValidationService
 from services.session_service import SessionService
 
@@ -52,6 +54,8 @@ class ViewService:
         self.sessions_root = sessions_root
 
     def build_view(self, session_id: str, login: str) -> GameViewModel:
+        _t0 = time.perf_counter()
+
         session = self.session_service.load_session(session_id)
         d = self.sessions_root / session_id
 
@@ -119,7 +123,8 @@ class ViewService:
             logistics_connect_radius=2 * GameRules.LOGISTICS_RADIUS,
             city_income=dict(GameRules.CITY_INCOME),
         )
-
+        _dt = time.perf_counter() - _t0
+        print(f"[build_view] session={session_id} login={login} took {_dt:.3f}s")
         return GameViewModel(
             session_id=session.id,
             turn=session.turn,

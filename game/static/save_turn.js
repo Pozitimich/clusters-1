@@ -15,8 +15,12 @@ export function bindSaveTurn() {
         alert("Save failed");
         return;
       }
-      const fresh = await fetchView();
-      initState(fresh);
+      // Если ход не изменился — view не перезапрашиваем: состояние то же,
+      // меняется только черновик. Иначе (автоход) — забираем свежий view.
+      if (result.turn !== state.view.turn || result.status !== state.view.status) {
+        const fresh = await fetchView();
+        initState(fresh);
+      }
       renderAll();
     } catch (e) {
       console.error(e);

@@ -222,39 +222,58 @@ export function canProduceAt(locationId, typeName) {
   return true;
 }
 
-export function buildRoute(sourceId, targetId) {
-  const byId = new Map(state.view.locations.map((l) => [l.id, l]));
-  const target = byId.get(targetId);
-  if (!target) return [];
-  const route = [];
-  let currentId = sourceId;
-  let guard = 0;
-  while (currentId !== targetId && guard < 200) {
-    guard += 1;
-    const cur = byId.get(currentId);
-    if (!cur) break;
-    const candidates = state.view.locations.filter((l) => {
-      if (l.id === currentId) return false;
-      const d = Math.hypot(l.x - cur.x, l.y - cur.y);
-      return d <= scoutRange();
-    });
-    if (candidates.length === 0) break;
-    let best = null;
-    let bestDist = Infinity;
-    for (const c of candidates) {
-      const d = Math.hypot(c.x - target.x, c.y - target.y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = c;
+// Граф соседства локаций: две локации — соседи, если расстояние
+// между ними <= scoutRange(). Строится один раз и кэшируется в state.
+function neighborGraph() {
+  if (state._neighborGraph) return state._neighborGraph;
+  const locs = state.view.locations;
+  const r = scoutRange();
+  const graph = {};
+  for (const l of locs) graph[l.id] = [];
+  for (let i = 0; i < locs.length; i++) {
+    for (let j = i + 1; j < locs.length; j++) {
+      const a = locs[i];
+      const b = locs[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) <= r) {
+        graph[a.id].push(b.id);
+        graph[b.id].push(a.id);
       }
     }
-    route.push(best.id);
-    currentId = best.id;
   }
-  if (route.length === 0 || route[route.length - 1] !== targetId) {
-    return [];
+  state._neighborGraph = graph;
+  return graph;
+}
+
+export function buildRoute(sourceId, targetId) {
+  if (sourceId === targetId) return [];
+  const byId = new Map(state.view.locations.map((l) => [l.id, l]));
+  if (!byId.has(sourceId) || !byId.has(targetId)) return [];
+  const graph = neighborGraph();
+
+  // BFS: кратчайший по числу шагов маршрут
+  const prev = new Map();
+  prev.set(sourceId, null);
+  const queue = [sourceId];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const nxt of graph[cur] || []) {
+      if (prev.has(nxt)) continue;
+      prev.set(nxt, cur);
+      if (nxt === targetId) {
+        const route = [];
+        let node = targetId;
+        while (node !== sourceId && node !== null) {
+          route.push(node);
+          node = prev.get(node);
+        }
+        route.reverse();
+        return route;
+      }
+      queue.push(nxt);
+    }
   }
-  return route;
+  return [];
 }
 
 export function canMoveUnit(unitId, targetLocationId) {

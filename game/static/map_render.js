@@ -4,7 +4,7 @@ import { scoutRange, logisticsRadius, logisticsConnectRadius } from "./rules.js"
 import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const SCALE = 40;
+export const SCALE = 40;
 const px = (v) => v * SCALE;
 
 const UNIT_SLOT = 10;
@@ -62,11 +62,15 @@ function logisticsCentersFor(login) {
       (b) => b.is_mine && (b.type === "city" || b.type === "logistics_hub")
     );
     if (hasCenter) {
+      const hasGate = loc.buildings.some(
+        (b) => b.is_mine && b.type === "gate"
+      );
       res.push({
         id: loc.id,
         x: px(loc.x),
         y: px(loc.y),
         connected: !!loc.logistics_connected,
+        hasGate,
       });
     }
   }
@@ -115,105 +119,185 @@ function previewConnectsToGate(locationId) {
   return false;
 }
 
+// Группировка R2-окружностей для объединения в одну фигуру:
+//   - все компоненты, содержащие врата, объединяются в одну супер-группу
+//     (R2-окружности этих компонент рисуются одной маской — «зоны с вратами
+//      считаются связанными»);
+//   - каждая компонента без врат — отдельная группа (своя маска).
+function r2Groups(comps) {
+  const gateGroup = [];
+  const otherGroups = [];
+  for (const comp of comps) {
+    const hasGate = comp.some((c) => c.hasGate);
+    if (hasGate) {
+      gateGroup.push(...comp);
+    } else {
+      otherGroups.push(comp);
+    }
+  }
+  const groups = [];
+  if (gateGroup.length > 0) groups.push(gateGroup);
+  for (const g of otherGroups) groups.push(g);
+  return groups;
+}
+
+function drawR2Groups(root, groups, connectRadius, maskPrefix, stroke, strokeWidth, dash) {
+  let maskIndex = 0;
+  for (const group of groups) {
+    const defs = document.createElementNS(SVG_NS, "defs");
+    const mask = document.createElementNS(SVG_NS, "mask");
+    const maskId = `${maskPrefix}-${maskIndex++}`;
+    mask.setAttribute("id", maskId);
+    const bg = document.createElementNS(SVG_NS, "rect");
+    bg.setAttribute("x", "-100000");
+    bg.setAttribute("y", "-100000");
+    bg.setAttribute("width", "200000");
+    bg.setAttribute("height", "200000");
+    bg.setAttribute("fill", "white");
+    mask.appendChild(bg);
+    for (const c of group) {
+      const inner = document.createElementNS(SVG_NS, "circle");
+      inner.setAttribute("cx", c.x);
+      inner.setAttribute("cy", c.y);
+      inner.setAttribute("r", String(Math.max(0, connectRadius - LOGI_STROKE)));
+      inner.setAttribute("fill", "black");
+      mask.appendChild(inner);
+    }
+    defs.appendChild(mask);
+    root.appendChild(defs);
+
+    for (const c of group) {
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", c.x);
+      circle.setAttribute("cy", c.y);
+      circle.setAttribute("r", String(connectRadius));
+      circle.setAttribute("fill", "none");
+      circle.setAttribute("stroke", stroke);
+      circle.setAttribute("stroke-width", String(strokeWidth));
+      if (dash) circle.setAttribute("stroke-dasharray", dash);
+      circle.setAttribute("mask", `url(#${maskId})`);
+      root.appendChild(circle);
+    }
+  }
+}
+
+function drawR1Groups(root, comps, radius, maskPrefix, strokeFor) {
+  let maskIndex = 0;
+  for (const comp of comps) {
+    const defs = document.createElementNS(SVG_NS, "defs");
+    const mask = document.createElementNS(SVG_NS, "mask");
+    const maskId = `${maskPrefix}-${maskIndex++}`;
+    mask.setAttribute("id", maskId);
+    const bg = document.createElementNS(SVG_NS, "rect");
+    bg.setAttribute("x", "-100000");
+    bg.setAttribute("y", "-100000");
+    bg.setAttribute("width", "200000");
+    bg.setAttribute("height", "200000");
+    bg.setAttribute("fill", "white");
+    mask.appendChild(bg);
+    for (const c of comp) {
+      const inner = document.createElementNS(SVG_NS, "circle");
+      inner.setAttribute("cx", c.x);
+      inner.setAttribute("cy", c.y);
+      inner.setAttribute("r", String(Math.max(0, radius - LOGI_STROKE)));
+      inner.setAttribute("fill", "black");
+      mask.appendChild(inner);
+    }
+    defs.appendChild(mask);
+    root.appendChild(defs);
+
+    for (const c of comp) {
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", c.x);
+      circle.setAttribute("cy", c.y);
+      circle.setAttribute("r", String(radius));
+      circle.setAttribute("fill", "none");
+      circle.setAttribute("stroke", strokeFor(c));
+      circle.setAttribute("stroke-width", "1");
+      circle.setAttribute("mask", `url(#${maskId})`);
+      root.appendChild(circle);
+    }
+  }
+}
+
 function drawLogisticsContours(root) {
-  const showAll = state.showLogistics;
+  const mode = state.logisticsMode;
   const previewId = state.previewLogistics;
   const radius = logisticsRadius() * SCALE;
   const connectRadius = logisticsConnectRadius() * SCALE;
 
-  if (showAll) {
-    const centers = logisticsCentersFor();
-    const comps = componentsOf(centers);
+  const centers = logisticsCentersFor();
+  const comps = componentsOf(centers);
+  const r2GroupsList = r2Groups(comps);
 
-    // основные окружности по компонентам
-    let maskIndex = 0;
-    for (const comp of comps) {
-      const defs = document.createElementNS(SVG_NS, "defs");
-      const mask = document.createElementNS(SVG_NS, "mask");
-      const maskId = `logi-mask-${maskIndex++}`;
-      mask.setAttribute("id", maskId);
-      const bg = document.createElementNS(SVG_NS, "rect");
-      bg.setAttribute("x", "-100000");
-      bg.setAttribute("y", "-100000");
-      bg.setAttribute("width", "200000");
-      bg.setAttribute("height", "200000");
-      bg.setAttribute("fill", "white");
-      mask.appendChild(bg);
-      for (const c of comp) {
-        const inner = document.createElementNS(SVG_NS, "circle");
-        inner.setAttribute("cx", c.x);
-        inner.setAttribute("cy", c.y);
-        inner.setAttribute("r", String(Math.max(0, radius - LOGI_STROKE)));
-        inner.setAttribute("fill", "black");
-        mask.appendChild(inner);
-      }
-      defs.appendChild(mask);
-      root.appendChild(defs);
-
-      for (const c of comp) {
-        const circle = document.createElementNS(SVG_NS, "circle");
-        circle.setAttribute("cx", c.x);
-        circle.setAttribute("cy", c.y);
-        circle.setAttribute("r", String(radius));
-        circle.setAttribute("fill", "none");
-        circle.setAttribute("stroke", c.connected ? "#2e8b57" : "#999999");
-        circle.setAttribute("stroke-width", "1");
-        circle.setAttribute("mask", `url(#${maskId})`);
-        root.appendChild(circle);
-      }
-    }
-
-    // зона 2R (поверх)
-    {
-      const defs2 = document.createElementNS(SVG_NS, "defs");
-      const mask2 = document.createElementNS(SVG_NS, "mask");
-      mask2.setAttribute("id", "logi-connect-mask");
-      const bg2 = document.createElementNS(SVG_NS, "rect");
-      bg2.setAttribute("x", "-100000");
-      bg2.setAttribute("y", "-100000");
-      bg2.setAttribute("width", "200000");
-      bg2.setAttribute("height", "200000");
-      bg2.setAttribute("fill", "white");
-      mask2.appendChild(bg2);
-      for (const c of centers) {
-        const inner = document.createElementNS(SVG_NS, "circle");
-        inner.setAttribute("cx", c.x);
-        inner.setAttribute("cy", c.y);
-        inner.setAttribute("r", String(Math.max(0, connectRadius - LOGI_STROKE)));
-        inner.setAttribute("fill", "black");
-        mask2.appendChild(inner);
-      }
-      defs2.appendChild(mask2);
-      root.appendChild(defs2);
-
-      for (const c of centers) {
-        const circle = document.createElementNS(SVG_NS, "circle");
-        circle.setAttribute("cx", c.x);
-        circle.setAttribute("cy", c.y);
-        circle.setAttribute("r", String(connectRadius));
-        circle.setAttribute("fill", "none");
-        circle.setAttribute("stroke", "#7a7aff");
-        circle.setAttribute("stroke-width", "1.5");
-        circle.setAttribute("stroke-dasharray", "6 4");
-        circle.setAttribute("mask", "url(#logi-connect-mask)");
-        root.appendChild(circle);
-      }
-    }
+  // R1 (только в режиме r1)
+  if (mode === "r1") {
+    drawR1Groups(
+      root,
+      comps,
+      radius,
+      "logi-mask",
+      (c) => (c.connected ? "#2e8b57" : "#999999")
+    );
   }
 
+  // R2 (только в режиме r2)
+  if (mode === "r2") {
+    drawR2Groups(
+      root,
+      r2GroupsList,
+      connectRadius,
+      "logi-connect-mask",
+      "#7a7aff",
+      1.5,
+      "6 4"
+    );
+  }
+
+  // Превью при наведении на кнопку стройки — всегда R1+R2 всей сети
+  // (в полную силу, не бледно) + R1+R2 превью предполагаемого центра.
   if (previewId) {
     const loc = state.view.locations.find((l) => l.id === previewId);
     if (loc) {
+      // Сеть: R1 и R2, обычная яркость
+      drawR1Groups(
+        root,
+        comps,
+        radius,
+        "logi-preview-mask",
+        (c) => (c.connected ? "#2e8b57" : "#999999")
+      );
+      drawR2Groups(
+        root,
+        r2GroupsList,
+        connectRadius,
+        "logi-preview-connect-mask",
+        "#7a7aff",
+        1.5,
+        "6 4"
+      );
+
+      // Превью-окружности предполагаемого центра
       const connects = previewConnectsToGate(previewId);
-      const c = document.createElementNS(SVG_NS, "circle");
-      c.setAttribute("cx", px(loc.x));
-      c.setAttribute("cy", px(loc.y));
-      c.setAttribute("r", String(radius));
-      c.setAttribute("fill", "none");
-      c.setAttribute("stroke", connects ? "#2e8b57" : "#999999");
-      c.setAttribute("stroke-width", "1.5");
-      c.setAttribute("stroke-dasharray", "6 4");
-      root.appendChild(c);
+      const r1 = document.createElementNS(SVG_NS, "circle");
+      r1.setAttribute("cx", px(loc.x));
+      r1.setAttribute("cy", px(loc.y));
+      r1.setAttribute("r", String(radius));
+      r1.setAttribute("fill", "none");
+      r1.setAttribute("stroke", connects ? "#2e8b57" : "#999999");
+      r1.setAttribute("stroke-width", "1.5");
+      r1.setAttribute("stroke-dasharray", "6 4");
+      root.appendChild(r1);
+
+      const r2 = document.createElementNS(SVG_NS, "circle");
+      r2.setAttribute("cx", px(loc.x));
+      r2.setAttribute("cy", px(loc.y));
+      r2.setAttribute("r", String(connectRadius));
+      r2.setAttribute("fill", "none");
+      r2.setAttribute("stroke", "#7a7aff");
+      r2.setAttribute("stroke-width", "1.5");
+      r2.setAttribute("stroke-dasharray", "6 4");
+      root.appendChild(r2);
     }
   }
 }
@@ -401,11 +485,18 @@ function clearAndRender() {
     root.appendChild(g);
   }
 
-  // Маршруты юнитов (из view)
+  // Маршруты юнитов (из view). Не рисуем старый маршрут, если у юнита
+  // есть новый приказ move_unit в черновике — новый перекрывает старый.
+  const draftMoveUnitIds = new Set(
+    state.draft
+      .filter((a) => a.kind === "move_unit")
+      .map((a) => a.unit_id)
+  );
   for (const loc of state.view.locations) {
     const units = sortedUnits(loc);
     for (const u of units) {
       if (!u.route || u.route.length === 0) continue;
+      if (draftMoveUnitIds.has(u.id)) continue;
       const from = unitPos(loc, u);
       const pts = [{ x: from.x, y: from.y }];
       for (const rid of u.route) {
@@ -505,5 +596,6 @@ function clearAndRender() {
 export function renderAll() {
   state.routeCache = {};
   clearAndRender();
+  window.dispatchEvent(new CustomEvent("map-rendered"));
   window.dispatchEvent(new CustomEvent("draft-updated"));
 }
