@@ -1,0 +1,111 @@
+{
+  "version": 3,
+  "locations": {
+    "star": {
+      "default_ratio": 0.4,
+      "id_prefix": "star",
+      "tags": ["location", "star"],
+      "render": {"fill": "#ffe680", "symbol": "★"}
+    },
+    "asteroid_field": {
+      "default_ratio": 0.3,
+      "id_prefix": "ast",
+      "tags": ["location", "field", "asteroid"],
+      "render": {"fill": "#b0b0b0", "symbol": "●"}
+    },
+    "crystal_field": {
+      "default_ratio": 0.3,
+      "id_prefix": "cry",
+      "tags": ["location", "field", "crystal"],
+      "render": {"fill": "#a0e0ff", "symbol": "◆"}
+    }
+  },
+  "resources": {
+    "metal": {
+      "score_weight": 1,
+      "render": {"name": "Metal", "color": "#8fbc8f", "symbol": "M"}
+    },
+    "crystals": {
+      "score_weight": 2,
+      "render": {"name": "Crystals", "color": "#a0e0ff", "symbol": "C"}
+    }
+  },
+  "units": {
+    "scout": {
+      "cost": {"metal": 2, "crystals": 1},
+      "build_turns": 2,
+      "power": 2,
+      "range": 3.0,
+      "score_weight": 16,
+      "tags": ["movable", "can_fight"],
+      "render": {"shape": "circle", "color": "#1e90ff"},
+      "inherit_tags": true
+    }
+  },
+  "buildings": {
+    "city": {
+      "cost": {"metal": 15, "crystals": 5},
+      "build_turns": 2,
+      "power": 3,
+      "score_weight": 20,
+      "income": {"metal": 1},
+      "buildable_on": ["star"],
+      "tags": ["logistics_center", "income_source"],
+      "render": {"shape": "square", "color": "#2e8b57"},
+      "inherit_tags": true
+    },
+    "shipyard": {
+      "cost": {"metal": 5, "crystals": 1},
+      "build_turns": 2,
+      "power": 2,
+      "score_weight": 10,
+      "buildable_on": ["star"],
+      "requires": ["city"],
+      "tags": ["can_produce"],
+      "render": {"shape": "square", "color": "#2e8b57"},
+      "inherit_tags": true
+    },
+    "extractor": {
+      "cost": {"metal": 4, "crystals": 0},
+      "build_turns": 1,
+      "power": 1,
+      "score_weight": 6,
+      "income_by_location": {
+        "asteroid_field": {"metal": 2},
+        "crystal_field": {"crystals": 2}
+      },
+      "buildable_on": ["asteroid_field", "crystal_field"],
+      "tags": ["income_source", "extractor"],
+      "render": {"shape": "square", "color": "#2e8b57"},
+      "inherit_tags": true
+    },
+    "gate": {
+      "cost": {"metal": 0, "crystals": 5},
+      "build_turns": 1,
+      "power": 1,
+      "score_weight": 8,
+      "buildable_on": ["star"],
+      "requires": ["city"],
+      "tags": ["gate"],
+      "render": {"shape": "square", "color": "#2e8b57"},
+      "inherit_tags": true
+    },
+    "logistics_hub": {
+      "cost": {"metal": 3, "crystals": 0},
+      "build_turns": 1,
+      "power": 1,
+      "score_weight": 4,
+      "buildable_on": ["star", "asteroid_field", "crystal_field"],
+      "not_with": ["city"],
+      "tags": ["logistics_center"],
+      "render": {"shape": "square", "color": "#2e8b57"},
+      "inherit_tags": true
+    }
+  },
+  "logistics": {"radius": 4.0},
+  "start_loadout": {
+    "resources": {"metal": 10, "crystals": 3},
+    "buildings": {"city": 1, "shipyard": 1, "gate": 1},
+    "units": {"scout": 1}
+  }
+}

@@ -4,15 +4,14 @@ from __future__ import annotations
 import random
 from pathlib import Path
 
+from domain import stats as _stats
+from domain import stats as _stats
 from domain.errors import NoFreeStarAvailable
 from domain.game_rules import GameRules
 from domain.models import (
     Building,
-    BuildingType,
-    LocationType,
-    Star,
+    Location,
     Unit,
-    UnitType,
 )
 from infrastructure.repositories import MapRepository, StateRepository
 from infrastructure.serialization import (
@@ -37,6 +36,8 @@ class StartPlacementService:
         self.sessions_root = sessions_root
 
     def place_start(self, session_id: str, login: str) -> None:
+        from domain.tags import TAG_STAR, has_tag
+
         session = self.session_service.load_session(session_id)
         rng = random.Random(session.config.seed)
         d = self.sessions_root / session_id
@@ -61,9 +62,13 @@ class StartPlacementService:
         for c in existing_sites.values():
             occupied.add(c.get("location_id"))
 
+        def _is_star_loc(loc) -> bool:
+            st = _stats.resolve_location_stats(loc.type)
+            return has_tag(st, TAG_STAR)
+
         free_stars = [
             loc for loc in game_map.locations.values()
-            if loc.type is LocationType.STAR
+            if _is_star_loc(loc)
             and loc.id not in occupied
             and loc.owner is None
         ]
@@ -76,34 +81,34 @@ class StartPlacementService:
             i = 1
             while f"star_{i:03d}" in game_map.locations:
                 i += 1
-            star = Star(id=f"star_{i:03d}", x=reserve_star.x, y=reserve_star.y)
+            star_type = reserve_star.type
+            star = Location(id=f"star_{i:03d}", type=star_type, x=reserve_star.x, y=reserve_star.y)
             game_map.locations[star.id] = star
         else:
             star = rng.choice(free_stars)
 
         star.owner = login
         player = session.players[login]
-        loadout = GameRules.START_LOADOUT
-        player.metal = loadout["metal"]
-        player.crystals = loadout["crystals"]
+        loadout = _stats.start_loadout()
+        player.resources = dict(loadout.get("resources", {}))
 
-        for btype_name, count in loadout["buildings"].items():
+        for btype_name, count in loadout.get("buildings", {}).items():
             for _ in range(count):
                 bid = _next_id("bld", existing_buildings)
                 b = Building(
                     id=bid,
-                    type=BuildingType(btype_name),
+                    type=btype_name,
                     owner=login,
                     location_id=star.id,
                 )
                 existing_buildings[bid] = building_to_dict(b)
 
-        for utype_name, count in loadout["units"].items():
+        for utype_name, count in loadout.get("units", {}).items():
             for _ in range(count):
                 uid = _next_id("unit", existing_units)
                 u = Unit(
                     id=uid,
-                    type=UnitType(utype_name),
+                    type=utype_name,
                     owner=login,
                     location_id=star.id,
                 )

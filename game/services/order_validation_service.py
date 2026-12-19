@@ -1,7 +1,5 @@
-# services/order_validation_service.py
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,14 +9,12 @@ from domain.models import (
     BattleAction,
     BuildBuildingAction,
     Building,
-    BuildingType,
     CancelConstructionAction,
     ConstructionSite,
     GameMap,
     MoveUnitAction,
     ProduceUnitAction,
     Unit,
-    UnitType,
 )
 from domain.resource_ledger import ResourceProjection, project_resources
 from domain.validation_rules import (
@@ -38,8 +34,8 @@ from infrastructure.serialization import (
     map_from_dict,
     unit_from_dict,
 )
-
 from services.session_service import SessionService
+from services.stats_cache import StatsCache
 
 
 @dataclass
@@ -53,6 +49,7 @@ class OrderValidationService:
     def __init__(self, session_service: SessionService, sessions_root: Path):
         self.session_service = session_service
         self.sessions_root = sessions_root
+        self.stats_cache = StatsCache(sessions_root)
 
     def _load_state(self, session_id: str, turn: int):
         d = self.sessions_root / session_id
@@ -73,21 +70,23 @@ class OrderValidationService:
         session_id: str,
         login: str,
         actions: list,
-        build_available: bool = True,
+        build_available: bool = False,
     ) -> ValidationResult:
         session = self.session_service.load_session(session_id)
         game_map, buildings, units, construction_sites = self._load_state(
             session_id, session.turn
         )
         player = session.players[login]
+        overrides = self.stats_cache.overrides(session_id, session.turn)
 
         projection = project_resources(
             login=login,
-            current_metal=player.metal,
-            current_crystals=player.crystals,
+            current_resources=dict(player.resources),
             actions=actions,
             buildings=buildings,
             game_map=game_map,
+            units=units,
+            overrides=overrides,
         )
 
         neighbor_graph = build_neighbor_graph(game_map)
@@ -97,15 +96,15 @@ class OrderValidationService:
         for idx, action in enumerate(actions):
             reason: str | None = None
             if isinstance(action, BuildBuildingAction):
-                reason = check_build_building(login, action, game_map, buildings, units)
+                reason = check_build_building(login, action, game_map, buildings, units, overrides)
             elif isinstance(action, ProduceUnitAction):
                 reason = check_produce_unit(
-                    login, action, game_map, buildings, construction_sites
+                    login, action, game_map, buildings, construction_sites, overrides
                 )
             elif isinstance(action, MoveUnitAction):
                 reason = check_move_unit(
                     login, action, game_map, units, drafts_with_moves,
-                    neighbor_graph=neighbor_graph,
+                    neighbor_graph=neighbor_graph, overrides=overrides,
                 )
                 if reason is None:
                     drafts_with_moves.add(action.unit_id)
@@ -114,7 +113,7 @@ class OrderValidationService:
                     login, action, construction_sites, session.turn
                 )
             elif isinstance(action, BattleAction):
-                reason = check_battle(login, action, game_map, buildings, units)
+                reason = check_battle(login, action, game_map, buildings, units, overrides)
             else:
                 reason = "unknown action"
 
@@ -128,7 +127,7 @@ class OrderValidationService:
         available = (
             self._build_available_actions(
                 login, game_map, buildings, units, construction_sites,
-                neighbor_graph=neighbor_graph,
+                neighbor_graph=neighbor_graph, overrides=overrides,
             )
             if build_available
             else []
@@ -147,14 +146,18 @@ class OrderValidationService:
         units: list[Unit],
         construction_sites: list[ConstructionSite],
         neighbor_graph: dict[str, list[str]] | None = None,
+        overrides: dict | None = None,
     ) -> list[ActionDescriptor]:
+        from domain import stats as _stats
+
         result: list[ActionDescriptor] = []
 
         for loc in game_map.locations.values():
-            for bname in GameRules.BUILDABLE_BUILDINGS.get(loc.type.value, set()):
-                btype = BuildingType(bname)
-                probe = BuildBuildingAction(location_id=loc.id, building_type=btype)
-                if check_build_building(login, probe, game_map, buildings, units) is None:
+            for bname in _stats.building_types():
+                probe = BuildBuildingAction(
+                    location_id=loc.id, building_type=bname
+                )
+                if check_build_building(login, probe, game_map, buildings, units, overrides) is None:
                     result.append(
                         ActionDescriptor(
                             kind="build_building",
@@ -165,18 +168,19 @@ class OrderValidationService:
                     )
 
         for loc in game_map.locations.values():
-            probe = ProduceUnitAction(location_id=loc.id, unit_type=UnitType.SCOUT)
-            if check_produce_unit(
-                login, probe, game_map, buildings, construction_sites
-            ) is None:
-                result.append(
-                    ActionDescriptor(
-                        kind="produce_unit",
-                        location_id=loc.id,
-                        type_name=UnitType.SCOUT.value,
-                        label=f"Produce scout at {loc.id}",
+            for uname in _stats.unit_types():
+                probe = ProduceUnitAction(location_id=loc.id, unit_type=uname)
+                if check_produce_unit(
+                    login, probe, game_map, buildings, construction_sites, overrides
+                ) is None:
+                    result.append(
+                        ActionDescriptor(
+                            kind="produce_unit",
+                            location_id=loc.id,
+                            type_name=uname,
+                            label=f"Produce {uname} at {loc.id}",
+                        )
                     )
-                )
 
         if neighbor_graph is None:
             neighbor_graph = build_neighbor_graph(game_map)
@@ -196,7 +200,7 @@ class OrderValidationService:
                     ActionDescriptor(
                         kind="move_unit",
                         location_id=loc.id,
-                        type_name=unit.type.value,
+                        type_name=unit.type,
                         label=f"Move {unit.id} to {loc.id}",
                     )
                 )
@@ -207,7 +211,7 @@ class OrderValidationService:
                 if enemy == login:
                     continue
                 probe = BattleAction(location_id=loc.id, target_login=enemy)
-                if check_battle(login, probe, game_map, buildings, units) is None:
+                if check_battle(login, probe, game_map, buildings, units, overrides) is None:
                     result.append(
                         ActionDescriptor(
                             kind="battle",
@@ -218,4 +222,4 @@ class OrderValidationService:
                     )
 
         return result
-
+from domain import stats as _stats  # noqa: E402

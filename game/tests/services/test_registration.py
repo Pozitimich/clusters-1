@@ -32,12 +32,21 @@ def test_register_requires_open_registration(services, basic_config):
 
 
 def test_register_fails_when_no_free_star(services, basic_config):
+    from infrastructure.repositories import MapRepository
+    from infrastructure.serialization import map_from_dict
+
     sessions = services["session"]
     reg = services["registration"]
     sessions.create_session(basic_config)
 
+    root = sessions.sessions_root / basic_config.session_id
+    game_map = map_from_dict(MapRepository(root).load_raw())
+    # Звёзд в locations (они же свободные на старте) + резерв.
+    total_stars = sum(1 for loc in game_map.locations.values() if loc.type == "star")
+    total_available = total_stars + len(game_map.reserve_locations)
+
     raised = False
-    for i in range(52):
+    for i in range(total_available + 2):
         try:
             reg.register(basic_config.session_id, f"u{i}", "pw")
         except (NoFreeStarAvailable, NoFreeLetterAvailable):

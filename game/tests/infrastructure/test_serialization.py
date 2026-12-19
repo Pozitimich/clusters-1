@@ -1,16 +1,11 @@
 from domain.models import (
-    AsteroidField,
     Building,
-    BuildingType,
-    CrystalField,
     GameMap,
-    LocationType,
+    Location,
     Player,
     Session,
     SessionStatus,
-    Star,
     Unit,
-    UnitType,
 )
 from infrastructure.serialization import (
     building_from_dict,
@@ -25,7 +20,12 @@ from infrastructure.serialization import (
 
 
 def test_player_roundtrip():
-    p = Player(login="alice", password_hash="x", letter="A", metal=5, crystals=1)
+    p = Player(
+        login="alice",
+        password_hash="x",
+        letter="A",
+        resources={"metal": 5, "crystals": 1},
+    )
     assert player_from_dict(player_to_dict(p)) == p
 
 
@@ -34,9 +34,9 @@ def test_map_roundtrip():
         width=10,
         height=10,
         locations={
-            "star_001": Star(id="star_001", x=1, y=2, owner="alice"),
-            "ast_001": AsteroidField(id="ast_001", x=3, y=4),
-            "cry_001": CrystalField(id="cry_001", x=5, y=6),
+            "star_001": Location(id="star_001", type="star", x=1, y=2, owner="alice"),
+            "ast_001": Location(id="ast_001", type="asteroid_field", x=3, y=4),
+            "cry_001": Location(id="cry_001", type="crystal_field", x=5, y=6),
         },
     )
     restored = map_from_dict(map_to_dict(m))
@@ -45,7 +45,7 @@ def test_map_roundtrip():
 
 
 def test_building_unit_roundtrip():
-    b = Building(id="bld_001", type=BuildingType.EXTRACTOR, owner="alice", location_id="star_001")
+    b = Building(id="bld_001", type="extractor", owner="alice", location_id="star_001")
     assert building_from_dict(building_to_dict(b)) == b
-    u = Unit(id="u1", type=UnitType.SCOUT, owner="alice", location_id="star_001")
+    u = Unit(id="u1", type="scout", owner="alice", location_id="star_001")
     assert unit_from_dict(unit_to_dict(u)) == u

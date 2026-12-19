@@ -1,4 +1,3 @@
-# api/admin.py
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -32,9 +31,7 @@ class SessionConfigIn(BaseModel):
     map_width: float
     map_height: float
     target_location_count: int
-    star_ratio: float
-    asteroid_ratio: float
-    crystal_ratio: float
+    location_ratios: dict[str, float]
     min_distance: float
     seed: int | None = None
     session_turns: int | None = None
@@ -51,9 +48,7 @@ def create_session(
         map_width=body.map_width,
         map_height=body.map_height,
         target_location_count=body.target_location_count,
-        star_ratio=body.star_ratio,
-        asteroid_ratio=body.asteroid_ratio,
-        crystal_ratio=body.crystal_ratio,
+        location_ratios=dict(body.location_ratios),
         min_distance=body.min_distance,
         seed=body.seed,
         session_turns=body.session_turns,
@@ -142,41 +137,65 @@ def remove_player(
     config: AppConfig = Depends(get_config),
     session_service: SessionService = Depends(get_session_service),
 ):
-    session = session_service.load_session(session_id)
-    if login not in session.players:
+    from services.player_removal_service import PlayerRemovalService
+
+    service = PlayerRemovalService(session_service, config.sessions_root)
+    if not service.remove(session_id, login):
         raise HTTPException(status_code=404, detail="player_not_found")
-
-    d = config.sessions_root / session_id
-    state_repo = StateRepository(d)
-    snapshot = state_repo.load_snapshot(session.turn) or {
-        "buildings": {},
-        "units": {},
-        "construction_sites": {},
-    }
-    units = snapshot.setdefault("units", {})
-    buildings = snapshot.setdefault("buildings", {})
-
-    for uid in [uid for uid, u in units.items() if u.get("owner") == login]:
-        units.pop(uid, None)
-    for b in buildings.values():
-        if b.get("owner") == login:
-            b["owner"] = None
-
-    session.players.pop(login, None)
-    session_service.save_session(session)
-    state_repo.save_snapshot(session.turn, snapshot)
-
-    map_repo = MapRepository(d)
-    game_map = map_from_dict(map_repo.load_raw())
-    for loc in game_map.locations.values():
-        shipyards = [
-            b for b in buildings.values()
-            if b.get("location_id") == loc.id and b.get("type") == "shipyard"
-        ]
-        if not shipyards:
-            loc.owner = None
-        else:
-            loc.owner = shipyards[0].get("owner")
-    map_repo.save_raw(map_to_dict(game_map))
-
     return {"ok": True, "removed": login}
+
+
+class OverrideIn(BaseModel):
+    scope: str
+    target: str | None = None
+    kind: str | None = None
+    type_name: str | None = None
+    stats: dict = {}
+
+
+@router.post("/sessions/{session_id}/overrides")
+def set_override(
+    session_id: str,
+    body: OverrideIn,
+    config: AppConfig = Depends(get_config),
+    session_service: SessionService = Depends(get_session_service),
+):
+    from services.overrides_service import OverridesService
+
+    service = OverridesService(session_service, config.sessions_root)
+    data = service.set_override(
+        session_id, body.scope, body.target, body.stats,
+        kind=body.kind, type_name=body.type_name,
+    )
+    return {"ok": True, "overrides": data}
+
+
+@router.get("/sessions/{session_id}/overrides")
+def get_overrides(
+    session_id: str,
+    config: AppConfig = Depends(get_config),
+    session_service: SessionService = Depends(get_session_service),
+):
+    from services.overrides_service import OverridesService
+
+    service = OverridesService(session_service, config.sessions_root)
+    return {"overrides": service.load(session_id)}
+
+
+@router.delete("/sessions/{session_id}/overrides")
+def clear_override(
+    session_id: str,
+    scope: str,
+    target: str | None = None,
+    kind: str | None = None,
+    type_name: str | None = None,
+    config: AppConfig = Depends(get_config),
+    session_service: SessionService = Depends(get_session_service),
+):
+    from services.overrides_service import OverridesService
+
+    service = OverridesService(session_service, config.sessions_root)
+    data = service.clear_override(
+        session_id, scope, target=target, kind=kind, type_name=type_name
+    )
+    return {"ok": True, "overrides": data}

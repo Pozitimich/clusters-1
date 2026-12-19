@@ -1,6 +1,8 @@
 # services/registration_service.py
 from __future__ import annotations
 
+import re
+
 from domain.errors import (
     InvalidCredentials,
     LoginAlreadyTaken,
@@ -11,6 +13,12 @@ from domain.letter_allocator import PlayerLetterAllocator
 from domain.models import Player, SessionStatus
 from infrastructure.password import hash_password, verify_password
 from services.session_service import SessionService
+
+
+_LOGIN_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+_LOGIN_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 class RegistrationService:
@@ -32,8 +40,8 @@ class RegistrationService:
         self.start_placement = start_placement
 
     def register(self, session_id: str, login: str, password: str) -> Player:
-        if not login or any(ch.isspace() for ch in login):
-            raise InvalidCredentials("login must be a non-empty string without spaces")
+        if not login or not _LOGIN_RE.match(login):
+            raise InvalidCredentials("login must be [A-Za-z0-9_-]+")
         if not password:
             raise InvalidCredentials("password must be non-empty")
 
@@ -60,14 +68,12 @@ class RegistrationService:
             try:
                 self.start_placement.place_start(session_id, login)
             except NoFreeStarAvailable:
-                # Откатываем регистрацию, чтобы не осталось игрока без локации
                 del session.players[login]
                 session.used_letters.remove(letter)
                 self.session_service.save_session(session)
                 raise
 
         return player
-
     def authenticate(self, session_id: str, login: str, password: str) -> Player:
         session = self.session_service.load_session(session_id)
         player = session.players.get(login)

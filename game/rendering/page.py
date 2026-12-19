@@ -1,4 +1,3 @@
-# rendering/page.py
 from __future__ import annotations
 
 import json
@@ -48,6 +47,11 @@ $resource_panel
 """)
 
 
+def _json_for_script(data) -> str:
+    raw = json.dumps(data, ensure_ascii=False)
+    return raw.replace("</", "<\\/")
+
+
 def render_page(view: GameViewModel) -> str:
     return _PAGE_TEMPLATE.substitute(
         session_id=view.session_id,
@@ -55,5 +59,5 @@ def render_page(view: GameViewModel) -> str:
         turn=view.turn,
         svg=render_svg_map(view),
         resource_panel=render_resource_panel(view.player),
-        view_json=json.dumps(view.to_dict(), ensure_ascii=False),
+        view_json=_json_for_script(view.to_dict()),
     )

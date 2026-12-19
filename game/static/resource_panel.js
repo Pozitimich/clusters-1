@@ -1,25 +1,24 @@
-// static/resource_panel.js
 import { state } from "./state.js";
 import { projection } from "./validation.js";
+import { resourceRender } from "./rules.js";
 
 function render() {
   const panel = document.querySelector(".resource-panel");
   if (panel) {
     const p = projection();
-    panel.innerHTML = `
-      <div class="resource metal">
-        <span class="name">Metal</span>
-        <span class="expected">${p.metal.expected}</span>
-        <span class="income">(+${p.metal.income})</span>
-        <span class="spent">(-${p.metal.spent})</span>
-      </div>
-      <div class="resource crystals">
-        <span class="name">Crystals</span>
-        <span class="expected">${p.crystals.expected}</span>
-        <span class="income">(+${p.crystals.income})</span>
-        <span class="spent">(-${p.crystals.spent})</span>
-      </div>
-    `;
+    const parts = [];
+    for (const [name, rv] of Object.entries(p)) {
+      const rr = resourceRender(name);
+      parts.push(`
+        <div class="resource" data-resource="${name}">
+          <span class="name">${rr.name || name}</span>
+          <span class="expected">${rv.expected}</span>
+          <span class="income">(+${rv.income})</span>
+          <span class="spent">(-${rv.spent})</span>
+        </div>
+      `);
+    }
+    panel.innerHTML = parts.join("");
   }
   const turnEl = document.getElementById("turn-info");
   if (turnEl) turnEl.textContent = `Turn: ${state.view.turn}`;

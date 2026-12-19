@@ -1,32 +1,37 @@
-// static/rules.js
 import { state } from "./state.js";
 
 export function rules() {
   return state.view.rules;
 }
 
-export function costFor(typeName) {
+function typeStats(typeName) {
   const r = rules();
-  return {
-    metal: r.cost_metal[typeName] || 0,
-    crystals: r.cost_crystals[typeName] || 0,
-  };
+  if (r.buildings && r.buildings[typeName]) return r.buildings[typeName];
+  if (r.units && r.units[typeName]) return r.units[typeName];
+  return {};
+}
+
+export function costFor(typeName) {
+  return typeStats(typeName).cost || {};
 }
 
 export function buildTurnsFor(typeName) {
-  return rules().build_turns[typeName] || 0;
+  return typeStats(typeName).build_turns || 0;
 }
 
 export function buildableOn(locationType) {
-  return rules().buildable_buildings[locationType] || [];
+  const r = rules();
+  const out = [];
+  for (const [name, st] of Object.entries(r.buildings || {})) {
+    if ((st.buildable_on || []).includes(locationType)) out.push(name);
+  }
+  return out;
 }
 
 export function scoutRange() {
-  return rules().scout_range;
-}
-
-export function extractorIncome(locationType) {
-  return rules().extractor_income[locationType] || {};
+  const r = rules();
+  const scout = r.units && r.units.scout;
+  return (scout && scout.range) || 0;
 }
 
 export function colorForLetter(letter) {
@@ -37,11 +42,13 @@ export function colorForLetter(letter) {
 }
 
 export function unitPower(typeName) {
-  return rules().unit_power[typeName] || 0;
+  const r = rules();
+  return (r.units && r.units[typeName] && r.units[typeName].power) || 0;
 }
 
 export function buildingPower(typeName) {
-  return rules().building_power[typeName] || 0;
+  const r = rules();
+  return (r.buildings && r.buildings[typeName] && r.buildings[typeName].power) || 0;
 }
 
 export function logisticsRadius() {
@@ -52,6 +59,22 @@ export function logisticsConnectRadius() {
   return rules().logistics_connect_radius || (logisticsRadius() * 2);
 }
 
-export function cityIncome() {
-  return rules().city_income || { metal: 1 };
+export function tagsFor(typeName) {
+  return typeStats(typeName).tags || [];
+}
+
+export function hasTag(typeName, tag) {
+  return tagsFor(typeName).includes(tag);
+}
+
+export function locationRender(locationType) {
+  const r = rules();
+  const loc = r.locations && r.locations[locationType];
+  return (loc && loc.render) || { fill: "#cccccc", symbol: "?" };
+}
+
+export function resourceRender(name) {
+  const r = rules();
+  const res = r.resources && r.resources[name];
+  return (res && res.render) || { name, color: "#888", symbol: "?" };
 }

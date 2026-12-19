@@ -1,28 +1,17 @@
-# rendering/resource_panel.py
 from __future__ import annotations
 
 from rendering.view_model import PlayerView
 
 
 def render_resource_panel(player: PlayerView) -> str:
-    """
-    Панель ресурсов: для каждого ресурса — итог, (+доход), (-затраты).
-    """
-    m = player.metal
-    c = player.crystals
-    return (
-        f'<div class="resource-panel">'
-        f'<div class="resource metal">'
-        f'<span class="name">Metal</span>'
-        f'<span class="expected">{m.expected}</span>'
-        f'<span class="income">(+{m.income})</span>'
-        f'<span class="spent">(-{m.spent})</span>'
-        f'</div>'
-        f'<div class="resource crystals">'
-        f'<span class="name">Crystals</span>'
-        f'<span class="expected">{c.expected}</span>'
-        f'<span class="income">(+{c.income})</span>'
-        f'<span class="spent">(-{c.spent})</span>'
-        f'</div>'
-        f'</div>'
-    )
+    parts = []
+    for name, rv in player.resources.items():
+        parts.append(
+            f'<div class="resource" data-resource="{name}">'
+            f'<span class="name">{name}</span>'
+            f'<span class="expected">{rv.expected}</span>'
+            f'<span class="income">(+{rv.income})</span>'
+            f'<span class="spent">(-{rv.spent})</span>'
+            f'</div>'
+        )
+    return f'<div class="resource-panel">{"".join(parts)}</div>'

@@ -1,12 +1,11 @@
-# tests/domain/test_logistics.py
+from __future__ import annotations
+
 from domain.game_rules import GameRules
 from domain.logistics import location_in_logistics_zone
 from domain.models import (
-    AsteroidField,
     Building,
-    BuildingType,
     GameMap,
-    Star,
+    Location,
 )
 
 
@@ -15,9 +14,9 @@ def _map():
         width=20,
         height=20,
         locations={
-            "star_001": Star(id="star_001", x=0, y=0),
-            "ast_001": AsteroidField(id="ast_001", x=5, y=0),
-            "ast_002": AsteroidField(id="ast_002", x=15, y=0),
+            "star_001": Location(id="star_001", type="star", x=0, y=0),
+            "ast_001": Location(id="ast_001", type="asteroid_field", x=3, y=0),
+            "ast_002": Location(id="ast_002", type="asteroid_field", x=15, y=0),
         },
     )
 
@@ -25,8 +24,8 @@ def _map():
 def test_income_only_connected_to_gate():
     m = _map()
     buildings = [
-        Building(id="b1", type=BuildingType.CITY, owner="alice", location_id="star_001"),
-        Building(id="b2", type=BuildingType.GATE, owner="alice", location_id="star_001"),
+        Building(id="b1", type="city", owner="alice", location_id="star_001"),
+        Building(id="b2", type="gate", owner="alice", location_id="star_001"),
     ]
     in_zone, connected = location_in_logistics_zone("alice", "ast_001", m, buildings)
     assert in_zone and connected
@@ -37,9 +36,9 @@ def test_income_only_connected_to_gate():
 def test_hub_connected_through_city_with_gate():
     m = _map()
     buildings = [
-        Building(id="b1", type=BuildingType.CITY, owner="alice", location_id="star_001"),
-        Building(id="b2", type=BuildingType.GATE, owner="alice", location_id="star_001"),
-        Building(id="b3", type=BuildingType.LOGISTICS_HUB, owner="alice", location_id="ast_001"),
+        Building(id="b1", type="city", owner="alice", location_id="star_001"),
+        Building(id="b2", type="gate", owner="alice", location_id="star_001"),
+        Building(id="b3", type="logistics_hub", owner="alice", location_id="ast_001"),
     ]
     in_zone, connected = location_in_logistics_zone("alice", "ast_001", m, buildings)
     assert in_zone and connected

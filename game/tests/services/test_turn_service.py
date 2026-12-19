@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from domain.game_rules import SessionConfig
-from domain.models import LocationType
 from infrastructure.repositories import (
     MapRepository,
     OrdersRepository,
@@ -14,7 +13,7 @@ def _find_player_star(sessions_root: Path, session_id: str, login: str) -> str:
     raw = MapRepository(sessions_root / session_id).load_raw()
     m = map_from_dict(raw)
     for loc in m.locations.values():
-        if loc.type is LocationType.STAR and loc.owner == login:
+        if loc.type == "star" and loc.owner == login:
             return loc.id
     raise AssertionError("player star not found")
 
@@ -39,7 +38,6 @@ def test_full_turn_income_and_construction(services, basic_config):
     result = turn.run_turn(basic_config.session_id)
     assert result.turn == 2
 
-    # Проверим, что на карте появился ConstructionSite или юнит
     snapshot = StateRepository(root / basic_config.session_id).load_snapshot(2) or {}
     assert snapshot.get("construction_sites") or snapshot.get("units")
 
@@ -54,9 +52,7 @@ def test_turn_auto_finishes(services):
         map_width=20,
         map_height=20,
         target_location_count=5,
-        star_ratio=0.4,
-        asteroid_ratio=0.3,
-        crystal_ratio=0.3,
+        location_ratios={"star": 0.4, "asteroid_field": 0.3, "crystal_field": 0.3},
         min_distance=1.0,
         seed=1,
         session_turns=1,

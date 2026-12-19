@@ -1,23 +1,26 @@
-# domain/validation_rules.py
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 
-from domain.game_rules import GameRules
+from domain import stats as _stats
 from domain.models import (
     Action,
     BattleAction,
     BuildBuildingAction,
     Building,
-    BuildingType,
     CancelConstructionAction,
     ConstructionSite,
     GameMap,
-    LocationType,
     MoveUnitAction,
     ProduceUnitAction,
     Unit,
+)
+from domain.tags import (
+    TAG_CAN_FIGHT,
+    TAG_CAN_PRODUCE,
+    TAG_MOVABLE,
+    has_tag,
 )
 
 
@@ -26,6 +29,13 @@ class ActionValidation:
     index: int
     available: bool
     reason: str | None = None
+
+
+def _own_buildings_at(login, location_id, buildings):
+    return [
+        b for b in buildings
+        if b.location_id == location_id and b.owner == login
+    ]
 
 
 def _has_foreign_building(login, location_id, buildings):
@@ -38,30 +48,41 @@ def _has_own_building_of_type(login, location_id, building_type, buildings):
     return any(
         b.owner == login
         and b.location_id == location_id
-        and b.type is building_type
+        and b.type == building_type
         for b in buildings
     )
 
 
-def _has_own_shipyard(login, location_id, buildings):
-    return _has_own_building_of_type(
-        login, location_id, BuildingType.SHIPYARD, buildings
+def _has_own_type(login, location_id, type_name, buildings, units, overrides):
+    for b in buildings:
+        if b.owner == login and b.location_id == location_id and b.type == type_name:
+            return True
+    for u in units:
+        if u.owner == login and u.location_id == location_id and u.type == type_name:
+            return True
+    return False
+def _has_own_shipyard(login, location_id, buildings, overrides):
+    return any(
+        b.owner == login
+        and b.location_id == location_id
+        and has_tag(_stats.resolve_building_stats(b.type, login=b.owner, object_id=b.id, overrides=overrides), TAG_CAN_PRODUCE)
+        for b in buildings
     )
-
-
 def _has_own_city(login, location_id, buildings):
-    return _has_own_building_of_type(
-        login, location_id, BuildingType.CITY, buildings
+    return any(
+        b.owner == login and b.location_id == location_id and b.type.value == "city"
+        for b in buildings
     )
 
 
-def side_power(login, location_id, buildings, units):
+def side_power(login, location_id, buildings, units, overrides=None):
     own = 0
     enemy = 0
     for u in units:
         if u.location_id != location_id:
             continue
-        p = GameRules.UNIT_POWER.get(u.type.value, 0)
+        st = _stats.resolve_unit_stats(u.type, login=u.owner, object_id=u.id, overrides=overrides)
+        p = st.get("power", 0)
         if u.owner == login:
             own += p
         else:
@@ -69,21 +90,21 @@ def side_power(login, location_id, buildings, units):
     for b in buildings:
         if b.location_id != location_id:
             continue
-        p = GameRules.BUILDING_POWER.get(b.type.value, 0)
+        st = _stats.resolve_building_stats(b.type, login=b.owner, object_id=b.id, overrides=overrides)
+        p = st.get("power", 0)
         if b.owner == login:
             own += p
         else:
             enemy += p
     return own, enemy
-
-
-def power_against(login, target_login, location_id, buildings, units):
+def power_against(login, target_login, location_id, buildings, units, overrides=None):
     own = 0
     enemy = 0
     for u in units:
         if u.location_id != location_id:
             continue
-        p = GameRules.UNIT_POWER.get(u.type.value, 0)
+        st = _stats.resolve_unit_stats(u.type, login=u.owner, object_id=u.id, overrides=overrides)
+        p = st.get("power", 0)
         if u.owner == login:
             own += p
         elif target_login is not None and u.owner == target_login:
@@ -91,7 +112,8 @@ def power_against(login, target_login, location_id, buildings, units):
     for b in buildings:
         if b.location_id != location_id:
             continue
-        p = GameRules.BUILDING_POWER.get(b.type.value, 0)
+        st = _stats.resolve_building_stats(b.type, login=b.owner, object_id=b.id, overrides=overrides)
+        p = st.get("power", 0)
         if b.owner == login:
             own += p
         elif target_login is None and b.owner is None:
@@ -99,8 +121,6 @@ def power_against(login, target_login, location_id, buildings, units):
         elif b.owner == target_login:
             enemy += p
     return own, enemy
-
-
 def owners_on_location(location_id, buildings, units):
     owners = set()
     for u in units:
@@ -120,15 +140,16 @@ def _has_own_object(login, location_id, buildings, units):
     )
 
 
-def check_build_building(login, action, game_map, buildings, units):
+def check_build_building(login, action, game_map, buildings, units, overrides=None):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
 
-    bname = action.building_type.value
-    allowed = GameRules.BUILDABLE_BUILDINGS.get(loc.type.value, set())
-    if bname not in allowed:
-        return f"building {bname} not allowed on {loc.type.value}"
+    bname = action.building_type
+    st = _stats.resolve_building_stats(bname, login=login, overrides=overrides)
+    allowed = st.get("buildable_on", [])
+    if loc.type not in allowed:
+        return f"building {bname} not allowed on {loc.type}"
 
     if _has_own_building_of_type(
         login, action.location_id, action.building_type, buildings
@@ -141,32 +162,25 @@ def check_build_building(login, action, game_map, buildings, units):
     if not _has_own_object(login, action.location_id, buildings, units):
         return "no own object at this location"
 
-    if loc.type is LocationType.STAR:
-        if action.building_type is BuildingType.SHIPYARD:
-            if not _has_own_city(login, action.location_id, buildings):
-                return "city must be built before shipyard"
-        if action.building_type is BuildingType.GATE:
-            if not _has_own_city(login, action.location_id, buildings):
-                return "gate requires city"
-
-    if action.building_type is BuildingType.LOGISTICS_HUB:
-        if _has_own_city(login, action.location_id, buildings):
-            return "logistics hub not allowed in a location with city"
+    for req in st.get("requires", []):
+        if not _has_own_type(login, action.location_id, req, buildings, units, overrides):
+            return f"requires {req} in location"
+    for nw in st.get("not_with", []):
+        if _has_own_type(login, action.location_id, nw, buildings, units, overrides):
+            return f"not allowed with {nw} in location"
 
     own_power, enemy_power = side_power(
-        login, action.location_id, buildings, units
+        login, action.location_id, buildings, units, overrides
     )
     if own_power < enemy_power:
         return "own power is less than enemy power"
 
     return None
-
-
-def check_produce_unit(login, action, game_map, buildings, construction_sites):
+def check_produce_unit(login, action, game_map, buildings, construction_sites, overrides=None):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
-    if not _has_own_shipyard(login, action.location_id, buildings):
+    if not _has_own_shipyard(login, action.location_id, buildings, overrides):
         return "no own shipyard at this location"
     busy = any(
         cs.owner == login
@@ -179,13 +193,12 @@ def check_produce_unit(login, action, game_map, buildings, construction_sites):
     return None
 
 
-def build_neighbor_graph(game_map: GameMap) -> dict[str, list[str]]:
-    """
-    Граф соседства локаций: две локации — соседи, если расстояние между
-    ними <= SCOUT_RANGE. Строится один раз за O(N^2).
-    """
+def build_neighbor_graph(game_map: GameMap, range_override: float | None = None) -> dict[str, list[str]]:
     locs = list(game_map.locations.values())
-    r = GameRules.SCOUT_RANGE
+    if range_override is not None:
+        r = range_override
+    else:
+        r = _stats.unit_stats("scout").get("range", 0)
     graph: dict[str, list[str]] = {loc.id: [] for loc in locs}
     for i, a in enumerate(locs):
         for b in locs[i + 1:]:
@@ -193,6 +206,21 @@ def build_neighbor_graph(game_map: GameMap) -> dict[str, list[str]]:
                 graph[a.id].append(b.id)
                 graph[b.id].append(a.id)
     return graph
+def build_reachable_from(
+    source_id: str,
+    neighbor_graph: dict[str, list[str]],
+) -> set[str]:
+    from collections import deque
+
+    seen = {source_id}
+    queue: deque[str] = deque([source_id])
+    while queue:
+        cur = queue.popleft()
+        for nxt in neighbor_graph.get(cur, []):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return seen
 
 
 def _build_route(
@@ -200,16 +228,12 @@ def _build_route(
     target_id: str,
     game_map: GameMap,
     neighbor_graph: dict[str, list[str]] | None = None,
+    range_override: float | None = None,
 ) -> list[str]:
-    """
-    Кратчайший по числу шагов маршрут от source_id до target_id по графу
-    соседства (BFS). Возвращает список id локаций (без source, включая target).
-    Пустой список, если цель недостижима.
-    """
     if source_id == target_id:
         return []
     if neighbor_graph is None:
-        neighbor_graph = build_neighbor_graph(game_map)
+        neighbor_graph = build_neighbor_graph(game_map, range_override)
     if target_id not in game_map.locations:
         return []
 
@@ -224,7 +248,6 @@ def _build_route(
                 continue
             prev[nxt] = cur
             if nxt == target_id:
-                # восстановить путь
                 route: list[str] = []
                 node: str | None = target_id
                 while node is not None and node != source_id:
@@ -236,24 +259,6 @@ def _build_route(
     return []
 
 
-def build_reachable_from(
-    source_id: str,
-    neighbor_graph: dict[str, list[str]],
-) -> set[str]:
-    """Множество локаций, достижимых из source_id за любое число шагов."""
-    from collections import deque
-
-    seen = {source_id}
-    queue: deque[str] = deque([source_id])
-    while queue:
-        cur = queue.popleft()
-        for nxt in neighbor_graph.get(cur, []):
-            if nxt not in seen:
-                seen.add(nxt)
-                queue.append(nxt)
-    return seen
-
-
 def check_move_unit(
     login,
     action,
@@ -261,12 +266,16 @@ def check_move_unit(
     units,
     drafts_with_moves,
     neighbor_graph=None,
+    overrides=None,
 ):
     unit = next((u for u in units if u.id == action.unit_id), None)
     if unit is None:
         return "unit does not exist"
     if unit.owner != login:
         return "unit does not belong to player"
+    st = _stats.resolve_unit_stats(unit.type, login=unit.owner, object_id=unit.id, overrides=overrides)
+    if not has_tag(st, TAG_MOVABLE):
+        return "unit is not movable"
     if unit.id in drafts_with_moves:
         return "unit already has a move order in this draft"
     target = game_map.locations.get(action.target_location_id)
@@ -277,15 +286,14 @@ def check_move_unit(
         return "unit source location does not exist"
     if source.id == target.id:
         return "unit is already at this location"
+    unit_range = st.get("range", 0)
     dist = math.hypot(source.x - target.x, source.y - target.y)
-    if dist <= GameRules.SCOUT_RANGE:
+    if dist <= unit_range:
         return None
-    route = _build_route(source.id, target.id, game_map, neighbor_graph)
+    route = _build_route(source.id, target.id, game_map, neighbor_graph, unit_range)
     if not route:
         return "target is unreachable"
     return None
-
-
 def check_cancel_construction(login, action, construction_sites, current_turn):
     site = next(
         (cs for cs in construction_sites if cs.id == action.construction_site_id),
@@ -300,14 +308,17 @@ def check_cancel_construction(login, action, construction_sites, current_turn):
     return None
 
 
-def check_battle(login, action, game_map, buildings, units):
+def check_battle(login, action, game_map, buildings, units, overrides=None):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
-    own_units = [
-        u for u in units
-        if u.location_id == action.location_id and u.owner == login
-    ]
+    own_units = []
+    for u in units:
+        if u.location_id != action.location_id or u.owner != login:
+            continue
+        st = _stats.resolve_unit_stats(u.type, login=u.owner, object_id=u.id, overrides=overrides)
+        if has_tag(st, TAG_CAN_FIGHT):
+            own_units.append(u)
     if not own_units:
         return "no own units at this location"
     owners = owners_on_location(action.location_id, buildings, units)
@@ -325,7 +336,7 @@ def check_battle(login, action, game_map, buildings, units):
             return "target player has no objects at this location"
         target = action.target_login
         own_power, enemy_power = power_against(
-            login, target, action.location_id, buildings, units
+            login, target, action.location_id, buildings, units, overrides
         )
         if own_power < enemy_power:
             return "own power is less than enemy power"
@@ -343,7 +354,7 @@ def check_battle(login, action, game_map, buildings, units):
         return "multiple enemies: choose target_login"
     if neutral_buildings:
         own_power, enemy_power = power_against(
-            login, None, action.location_id, buildings, units
+            login, None, action.location_id, buildings, units, overrides
         )
         if own_power < enemy_power:
             return "own power is less than enemy power"

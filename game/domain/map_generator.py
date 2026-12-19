@@ -1,21 +1,13 @@
-# domain/map_generator.py
 from __future__ import annotations
 
 import random
 
+from domain import stats as _stats
 from domain.errors import InvalidSessionConfig, MapGenerationError
 from domain.game_rules import SessionConfig
-from domain.models import (
-    AsteroidField,
-    CrystalField,
-    GameMap,
-    Location,
-    LocationType,
-    Star,
-)
+from domain.models import GameMap, Location
 from domain.poisson_disk import Point, generate_poisson_points
 
-# Допуск на сумму долей типов локаций
 _RATIO_TOLERANCE = 1e-6
 
 
@@ -26,61 +18,46 @@ def validate_config(config: SessionConfig) -> None:
         raise InvalidSessionConfig("target_location_count must be positive")
     if config.min_distance <= 0:
         raise InvalidSessionConfig("min_distance must be positive")
-    total_ratio = config.star_ratio + config.asteroid_ratio + config.crystal_ratio
-    if abs(total_ratio - 1.0) > _RATIO_TOLERANCE:
+    total = sum(config.location_ratios.values())
+    if abs(total - 1.0) > _RATIO_TOLERANCE:
         raise InvalidSessionConfig(
-            f"ratios must sum to 1.0, got {total_ratio}"
+            f"location_ratios must sum to 1.0, got {total}"
         )
-    if config.star_ratio < 0 or config.asteroid_ratio < 0 or config.crystal_ratio < 0:
-        raise InvalidSessionConfig("ratios must be non-negative")
+    if any(v < 0 for v in config.location_ratios.values()):
+        raise InvalidSessionConfig("location_ratios must be non-negative")
+    known = set(_stats.location_types())
+    for name in config.location_ratios:
+        if name not in known:
+            raise InvalidSessionConfig(f"unknown location type: {name}")
 
 
 def _assign_types(
     count: int,
-    star_ratio: float,
-    asteroid_ratio: float,
-    crystal_ratio: float,
+    ratios: dict[str, float],
     rng: random.Random,
-) -> list[LocationType]:
-    """
-    Разбить count локаций на типы по долям с максимально точным округлением.
-    """
-    raw = [
-        (LocationType.STAR, count * star_ratio),
-        (LocationType.ASTEROID_FIELD, count * asteroid_ratio),
-        (LocationType.CRYSTAL_FIELD, count * crystal_ratio),
-    ]
-    floors = [(t, int(v)) for t, v in raw]
+) -> list[str]:
+    raw = [(name, count * ratio) for name, ratio in ratios.items()]
+    floors = [(n, int(v)) for n, v in raw]
     remainder = count - sum(v for _, v in floors)
-
-    # Распределяем остаток по наибольшим дробным частям
     fractions = sorted(
-        ((t, v - int(v)) for t, v in raw),
+        ((n, v - int(v)) for n, v in raw),
         key=lambda kv: kv[1],
         reverse=True,
     )
-    extra = {t: 0 for t, _ in floors}
+    extra = {n: 0 for n, _ in floors}
     for i in range(remainder):
         extra[fractions[i % len(fractions)][0]] += 1
-
-    types: list[LocationType] = []
-    for t, base in floors:
-        types.extend([t] * (base + extra[t]))
-
+    types: list[str] = []
+    for n, base in floors:
+        types.extend([n] * (base + extra[n]))
     rng.shuffle(types)
     return types
 
 
 def generate_map(config: SessionConfig) -> GameMap:
-    """
-    Сгенерировать карту по параметрам сессии.
+    from domain.tags import TAG_STAR, has_tag
 
-    Точки берутся из Poisson disk sampling; если точек больше, чем
-    target_location_count, случайно отбираем нужное количество.
-    Если меньше — берём сколько есть.
-    """
     validate_config(config)
-
     rng = random.Random(config.seed)
 
     points: list[Point] = generate_poisson_points(
@@ -91,47 +68,36 @@ def generate_map(config: SessionConfig) -> GameMap:
     )
 
     if len(points) < config.target_location_count:
-        # Не удалось набрать нужное количество — берём сколько есть
         selected = points
     else:
         selected = rng.sample(points, config.target_location_count)
-        
+
     selected_set = {(p.x, p.y) for p in selected}
     leftover = [p for p in points if (p.x, p.y) not in selected_set]
+
+    defaults_locs = _stats.load_defaults().get("locations", {})
+    reserve_type = None
+    for name, st in defaults_locs.items():
+        if has_tag(st, TAG_STAR):
+            reserve_type = name
+            break
+    if reserve_type is None:
+        reserve_type = next(iter(defaults_locs.keys()), "star")
+
     reserve: list[Location] = []
     for i, p in enumerate(leftover, start=1):
-        reserve.append(Star(id=f"reserve_{i:03d}", x=p.x, y=p.y))
+        reserve.append(Location(id=f"reserve_{i:03d}", type=reserve_type, x=p.x, y=p.y))
 
-    types = _assign_types(
-        len(selected),
-        config.star_ratio,
-        config.asteroid_ratio,
-        config.crystal_ratio,
-        rng,
-    )
+    types = _assign_types(len(selected), config.location_ratios, rng)
 
-    counters = {
-        LocationType.STAR: 0,
-        LocationType.ASTEROID_FIELD: 0,
-        LocationType.CRYSTAL_FIELD: 0,
-    }
-    prefix = {
-        LocationType.STAR: "star",
-        LocationType.ASTEROID_FIELD: "ast",
-        LocationType.CRYSTAL_FIELD: "cry",
-    }
-
+    counters: dict[str, int] = {}
     locations = {}
     for point, loc_type in zip(selected, types):
-        counters[loc_type] += 1
-        loc_id = f"{prefix[loc_type]}_{counters[loc_type]:03d}"
-        if loc_type is LocationType.STAR:
-            loc = Star(id=loc_id, x=point.x, y=point.y)
-        elif loc_type is LocationType.ASTEROID_FIELD:
-            loc = AsteroidField(id=loc_id, x=point.x, y=point.y)
-        else:
-            loc = CrystalField(id=loc_id, x=point.x, y=point.y)
-        locations[loc_id] = loc
+        counters[loc_type] = counters.get(loc_type, 0) + 1
+        loc_stats = defaults_locs.get(loc_type, {})
+        pfx = loc_stats.get("id_prefix", loc_type)
+        loc_id = f"{pfx}_{counters[loc_type]:03d}"
+        locations[loc_id] = Location(id=loc_id, type=loc_type, x=point.x, y=point.y)
 
     return GameMap(
         width=config.map_width,

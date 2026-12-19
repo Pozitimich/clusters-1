@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 from domain.models import (
-    AsteroidField,
     Building,
-    BuildingType,
-    CrystalField,
     GameMap,
-    LocationType,
+    Location,
     Player,
     Session,
     SessionStatus,
-    Star,
     Unit,
-    UnitType,
 )
 
 
@@ -23,8 +18,7 @@ def player_to_dict(p: Player) -> dict:
         "login": p.login,
         "password_hash": p.password_hash,
         "letter": p.letter,
-        "metal": p.metal,
-        "crystals": p.crystals,
+        "resources": dict(p.resources),
         "eliminated": p.eliminated,
         "pending_spawn": p.pending_spawn,
     }
@@ -35,8 +29,7 @@ def player_from_dict(d: dict) -> Player:
         login=d["login"],
         password_hash=d["password_hash"],
         letter=d["letter"],
-        metal=d.get("metal", 0),
-        crystals=d.get("crystals", 0),
+        resources=dict(d.get("resources", {})),
         eliminated=d.get("eliminated", False),
         pending_spawn=d.get("pending_spawn", False),
     )
@@ -70,24 +63,19 @@ def session_from_dict(d: dict, config_from_dict, players: dict[str, Player]) -> 
 def location_to_dict(loc) -> dict:
     return {
         "id": loc.id,
-        "type": loc.type.value,
+        "type": loc.type,
         "x": loc.x,
         "y": loc.y,
         "owner": loc.owner,
     }
-
-
 def location_from_dict(d: dict):
-    t = LocationType(d["type"])
-    if t is LocationType.STAR:
-        return Star(id=d["id"], x=d["x"], y=d["y"], owner=d.get("owner"))
-    if t is LocationType.ASTEROID_FIELD:
-        return AsteroidField(id=d["id"], x=d["x"], y=d["y"], owner=d.get("owner"))
-    if t is LocationType.CRYSTAL_FIELD:
-        return CrystalField(id=d["id"], x=d["x"], y=d["y"], owner=d.get("owner"))
-    raise ValueError(f"unknown location type: {t}")
-
-
+    return Location(
+        id=d["id"],
+        type=d["type"],
+        x=d["x"],
+        y=d["y"],
+        owner=d.get("owner"),
+    )
 def map_to_dict(m: GameMap) -> dict:
     return {
         "width": m.width,
@@ -95,8 +83,6 @@ def map_to_dict(m: GameMap) -> dict:
         "locations": {lid: location_to_dict(loc) for lid, loc in m.locations.items()},
         "reserve": [location_to_dict(loc) for loc in m.reserve_locations],
     }
-
-
 def map_from_dict(d: dict) -> GameMap:
     return GameMap(
         width=d["width"],
@@ -109,40 +95,32 @@ def map_from_dict(d: dict) -> GameMap:
             location_from_dict(ld) for ld in d.get("reserve", [])
         ],
     )
-
-
 def building_to_dict(b: Building) -> dict:
     return {
         "id": b.id,
-        "type": b.type.value,
+        "type": b.type,
         "owner": b.owner,
         "location_id": b.location_id,
     }
-
-
 def building_from_dict(d: dict) -> Building:
     return Building(
         id=d["id"],
-        type=BuildingType(d["type"]),
+        type=d["type"],
         owner=d["owner"],
         location_id=d["location_id"],
     )
-
-
 def unit_to_dict(u: Unit) -> dict:
     return {
         "id": u.id,
-        "type": u.type.value,
+        "type": u.type,
         "owner": u.owner,
         "location_id": u.location_id,
         "route": list(u.route),
     }
-
-
 def unit_from_dict(d: dict) -> Unit:
     return Unit(
         id=d["id"],
-        type=UnitType(d["type"]),
+        type=d["type"],
         owner=d["owner"],
         location_id=d["location_id"],
         route=list(d.get("route", [])),

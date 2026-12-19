@@ -1,6 +1,6 @@
 // static/map_render.js
 import { state } from "./state.js";
-import { scoutRange, logisticsRadius, logisticsConnectRadius } from "./rules.js";
+import { scoutRange, logisticsRadius, logisticsConnectRadius, locationRender } from "./rules.js";
 import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -12,11 +12,7 @@ const BUILDING_SLOT = 10;
 const ICON_R = 16;
 const LOGI_STROKE = 1;
 
-const LOCATION_STYLE = {
-  star: { fill: "#ffe680", symbol: "★" },
-  asteroid_field: { fill: "#b0b0b0", symbol: "●" },
-  crystal_field: { fill: "#a0e0ff", symbol: "◆" },
-};
+// Стили локаций берутся из rules.locations[type].render
 
 function routeFor(sourceId, targetId) {
   if (!state.routeCache) state.routeCache = {};
@@ -316,7 +312,7 @@ function clearAndRender() {
   for (const loc of state.view.locations) {
     const cx = px(loc.x);
     const cy = px(loc.y);
-    const style = LOCATION_STYLE[loc.type] || { fill: "#cccccc", symbol: "?" };
+    const style = locationRender(loc.type);
     const stroke = loc.owner_color || "#888";
 
     const g = document.createElementNS(SVG_NS, "g");

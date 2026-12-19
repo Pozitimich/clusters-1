@@ -16,12 +16,10 @@ from api.security import AuthContext, parse_token
 from domain.models import (
     BattleAction,
     BuildBuildingAction,
-    BuildingType,
     CancelConstructionAction,
     MoveUnitAction,
     ProduceUnitAction,
     SessionStatus,
-    UnitType,
 )
 from infrastructure.config import AppConfig
 from infrastructure.repositories import OrdersRepository
@@ -124,40 +122,31 @@ def save_draft(
         session_id, ctx.login, actions, build_available=False
     )
 
-    # Автоматический ход, если все игроки прислали черновики
     turn_service = request.app.state.turn_service
     try:
         turn_service.try_auto_turn(session_id)
     except Exception:
-        # не ломаем ответ клиенту из-за ошибки автохода
         pass
 
     session_after = session_service.load_session(session_id)
+    resources_projection = {}
+    for name in set(result.projection.current) | set(result.projection.income) | set(result.projection.spent):
+        resources_projection[name] = {
+            "current": result.projection.current.get(name, 0),
+            "income": result.projection.income.get(name, 0),
+            "spent": result.projection.spent.get(name, 0),
+            "expected": result.projection.expected(name),
+        }
     return {
         "ok": True,
         "turn": session_after.turn,
         "status": session_after.status.value,
-        "projection": {
-            "metal": {
-                "current": result.projection.current_metal,
-                "income": result.projection.income_metal,
-                "spent": result.projection.spent_metal,
-                "expected": result.projection.expected_metal,
-            },
-            "crystals": {
-                "current": result.projection.current_crystals,
-                "income": result.projection.income_crystals,
-                "spent": result.projection.spent_crystals,
-                "expected": result.projection.expected_crystals,
-            },
-        },
+        "projection": {"resources": resources_projection},
         "action_results": [
             {"index": r.index, "available": r.available, "reason": r.reason}
             for r in result.action_results
         ],
     }
-
-
 def _parse_actions(raw: list[dict]) -> list:
     result = []
     for d in raw:
@@ -166,14 +155,14 @@ def _parse_actions(raw: list[dict]) -> list:
             result.append(
                 BuildBuildingAction(
                     location_id=d["location_id"],
-                    building_type=BuildingType(d["building_type"]),
+                    building_type=d["building_type"],
                 )
             )
         elif kind == "produce_unit":
             result.append(
                 ProduceUnitAction(
                     location_id=d["location_id"],
-                    unit_type=UnitType(d["unit_type"]),
+                    unit_type=d["unit_type"],
                 )
             )
         elif kind == "move_unit":

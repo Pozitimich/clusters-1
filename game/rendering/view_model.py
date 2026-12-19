@@ -1,4 +1,3 @@
-# rendering/view_model.py
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,8 +17,7 @@ class PlayerView:
     login: str
     letter: str
     color: str
-    metal: ResourceProjectionView
-    crystals: ResourceProjectionView
+    resources: dict[str, ResourceProjectionView] = field(default_factory=dict)
 
 
 @dataclass
@@ -90,18 +88,13 @@ class DraftActionView:
 
 @dataclass
 class RulesView:
-    cost_metal: dict
-    cost_crystals: dict
-    build_turns: dict
-    scout_range: float
-    buildable_buildings: dict
-    extractor_income: dict
+    locations: dict[str, dict]
+    resources: dict[str, dict]
+    buildings: dict[str, dict]
+    units: dict[str, dict]
     player_colors: list
     player_letters: str
-    unit_power: dict
-    building_power: dict
     logistics_radius: float
-    city_income: dict
     logistics_connect_radius: float = 0.0
 
 
@@ -129,8 +122,9 @@ class GameViewModel:
                 "login": self.player.login,
                 "letter": self.player.letter,
                 "color": self.player.color,
-                "metal": self.player.metal.__dict__,
-                "crystals": self.player.crystals.__dict__,
+                "resources": {
+                    name: rv.__dict__ for name, rv in self.player.resources.items()
+                },
             },
             "locations": [
                 {
@@ -152,18 +146,13 @@ class GameViewModel:
             "map_width": self.map_width,
             "map_height": self.map_height,
             "rules": {
-                "cost_metal": self.rules.cost_metal,
-                "cost_crystals": self.rules.cost_crystals,
-                "build_turns": self.rules.build_turns,
-                "scout_range": self.rules.scout_range,
-                "buildable_buildings": self.rules.buildable_buildings,
-                "extractor_income": self.rules.extractor_income,
+                "locations": self.rules.locations,
+                "resources": self.rules.resources,
+                "buildings": self.rules.buildings,
+                "units": self.rules.units,
                 "player_colors": self.rules.player_colors,
                 "player_letters": self.rules.player_letters,
-                "unit_power": self.rules.unit_power,
-                "building_power": self.rules.building_power,
                 "logistics_radius": self.rules.logistics_radius,
                 "logistics_connect_radius": self.rules.logistics_connect_radius,
-                "city_income": self.rules.city_income,
             },
         }

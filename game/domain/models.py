@@ -1,4 +1,3 @@
-# domain/models.py
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -17,36 +16,12 @@ class SessionStatus(str, Enum):
     ARCHIVED = "archived"
 
 
-class LocationType(str, Enum):
-    STAR = "star"
-    ASTEROID_FIELD = "asteroid_field"
-    CRYSTAL_FIELD = "crystal_field"
-
-
-class BuildingType(str, Enum):
-    EXTRACTOR = "extractor"
-    CITY = "city"
-    SHIPYARD = "shipyard"
-    GATE = "gate"
-    LOGISTICS_HUB = "logistics_hub"
-
-
-class UnitType(str, Enum):
-    SCOUT = "scout"
-
-
-class ResourceType(str, Enum):
-    METAL = "metal"
-    CRYSTALS = "crystals"
-
-
 @dataclass
 class Player:
     login: str
     password_hash: str
     letter: str
-    metal: int = 0
-    crystals: int = 0
+    resources: dict[str, int] = field(default_factory=dict)
     eliminated: bool = False
     pending_spawn: bool = False
 
@@ -65,48 +40,24 @@ class Session:
 @dataclass
 class Location:
     id: str
-    type: LocationType
+    type: str
     x: float
     y: float
     owner: str | None = None
 
 
 @dataclass
-class Star(Location):
-    type: Literal[LocationType.STAR] = field(
-        init=False, default=LocationType.STAR
-    )
-
-
-@dataclass
-class AsteroidField(Location):
-    type: Literal[LocationType.ASTEROID_FIELD] = field(
-        init=False, default=LocationType.ASTEROID_FIELD
-    )
-
-
-@dataclass
-class CrystalField(Location):
-    type: Literal[LocationType.CRYSTAL_FIELD] = field(
-        init=False, default=LocationType.CRYSTAL_FIELD
-    )
-
-
-AnyLocation = Union[Star, AsteroidField, CrystalField]
-
-
-@dataclass
 class GameMap:
     width: float
     height: float
-    locations: dict[str, AnyLocation] = field(default_factory=dict)
-    reserve_locations: list[AnyLocation] = field(default_factory=list)
+    locations: dict[str, Location] = field(default_factory=dict)
+    reserve_locations: list[Location] = field(default_factory=list)
 
 
 @dataclass
 class Building:
     id: str
-    type: BuildingType
+    type: str
     owner: str
     location_id: str
 
@@ -114,10 +65,9 @@ class Building:
 @dataclass
 class Unit:
     id: str
-    type: UnitType
+    type: str
     owner: str
     location_id: str
-    # Маршрут долгосрочного перемещения: список id локаций (без текущей)
     route: list[str] = field(default_factory=list)
 
 
@@ -136,14 +86,14 @@ class ConstructionSite:
 class BuildBuildingAction:
     kind: Literal["build_building"] = "build_building"
     location_id: str = ""
-    building_type: BuildingType = BuildingType.EXTRACTOR
+    building_type: str = ""
 
 
 @dataclass
 class ProduceUnitAction:
     kind: Literal["produce_unit"] = "produce_unit"
     location_id: str = ""
-    unit_type: UnitType = UnitType.SCOUT
+    unit_type: str = ""
 
 
 @dataclass

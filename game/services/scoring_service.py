@@ -1,9 +1,8 @@
-# services/scoring_service.py
 from __future__ import annotations
 
 from pathlib import Path
 
-from domain.game_rules import GameRules
+from domain import stats as _stats
 from domain.models import (
     Building,
     ConstructionSite,
@@ -11,19 +10,34 @@ from domain.models import (
     Session,
     Unit,
 )
-from infrastructure.repositories import ReportRepository, StateRepository
+from domain.tags import TAG_INCOME_SOURCE, has_tag
+from infrastructure.repositories import (
+    OverridesRepository,
+    ReportRepository,
+    StateRepository,
+)
 from infrastructure.serialization import building_from_dict, unit_from_dict
 
 
 class ScoringService:
     """
-    Считает очки по формуле:
-    20 * Верфь + 6 * Добытчик + 16 * Разведчик + Металл + 2 * Кристаллы.
-    Учитываются и готовые, и строящиеся объекты.
+    Считает очки: сумма score_weight по всем готовым и строящимся
+    объектам игрока + ресурсы (metal * weight + crystals * weight).
+    Веса — из defaults.json (с учётом overrides).
     """
 
     def __init__(self, sessions_root: Path):
         self.sessions_root = sessions_root
+
+    def _overrides(self, session: Session) -> dict:
+        repo = OverridesRepository(self.sessions_root / session.id)
+        if not repo.exists():
+            return {}
+        data = repo.load_raw()
+        data.setdefault("all_players", {})
+        data.setdefault("players", {})
+        data.setdefault("objects", {})
+        return data
 
     def score(self, session: Session) -> ScoreReport:
         d = self.sessions_root / session.id
@@ -36,57 +50,59 @@ class ScoringService:
             ConstructionSite(**x)
             for x in raw.get("construction_sites", {}).values()
         ]
+        overrides = self._overrides(session)
 
         report = ScoreReport(turn=session.turn)
 
-        for login, player in session.players.items():
-            shipyards = sum(
-                1 for b in buildings
-                if b.owner == login and b.type.value == "shipyard"
-            ) + sum(
-                1 for s in sites
-                if s.owner == login and s.target_kind == "building"
-                and s.type_name == "shipyard"
+        def _bweight(type_name: str, login: str, object_id: str | None = None) -> int:
+            st = _stats.resolve_building_stats(
+                type_name, login=login, object_id=object_id, overrides=overrides
             )
-            extractors = sum(
-                1 for b in buildings
-                if b.owner == login and b.type.value == "extractor"
-            ) + sum(
-                1 for s in sites
-                if s.owner == login and s.target_kind == "building"
-                and s.type_name == "extractor"
-            )
-            scouts = sum(
-                1 for u in units
-                if u.owner == login and u.type.value == "scout"
-            ) + sum(
-                1 for s in sites
-                if s.owner == login and s.target_kind == "unit"
-                and s.type_name == "scout"
-            )
-            metal = player.metal
-            crystals = player.crystals
+            return st.get("score_weight", 0)
 
-            total = (
-                GameRules.SCORE_WEIGHTS["shipyard"] * shipyards
-                + GameRules.SCORE_WEIGHTS["extractor"] * extractors
-                + GameRules.SCORE_WEIGHTS["scout"] * scouts
-                + GameRules.SCORE_WEIGHTS["metal"] * metal
-                + GameRules.SCORE_WEIGHTS["crystals"] * crystals
+        def _uweight(type_name: str, login: str, object_id: str | None = None) -> int:
+            st = _stats.resolve_unit_stats(
+                type_name, login=login, object_id=object_id, overrides=overrides
             )
+            return st.get("score_weight", 0)
+
+        for login, player in session.players.items():
+            total = 0
+            details: dict = {}
+            for b in buildings:
+                if b.owner != login:
+                    continue
+                w = _bweight(b.type, login, b.id)
+                total += w
+                details[b.type] = details.get(b.type, 0) + 1
+            for s in sites:
+                if s.owner != login or s.target_kind != "building":
+                    continue
+                w = _bweight(s.type_name, login)
+                total += w
+                details[s.type_name] = details.get(s.type_name, 0) + 1
+            for u in units:
+                if u.owner != login:
+                    continue
+                w = _uweight(u.type, login, u.id)
+                total += w
+                details[u.type] = details.get(u.type, 0) + 1
+            for s in sites:
+                if s.owner != login or s.target_kind != "unit":
+                    continue
+                w = _uweight(s.type_name, login)
+                total += w
+                details[s.type_name] = details.get(s.type_name, 0) + 1
+
+            for name, amount in player.resources.items():
+                total += _stats.resource_score_weight(name, login=login, overrides=overrides) * amount
+                details[name] = amount
+            details["total"] = total
 
             report.players[login] = total
-            report.details[login] = {
-                "shipyard": shipyards,
-                "extractor": extractors,
-                "scout": scouts,
-                "metal": metal,
-                "crystals": crystals,
-                "total": total,
-            }
+            report.details[login] = details
 
         return report
-
     def save_report(self, session: Session, report: ScoreReport) -> None:
         d = self.sessions_root / session.id
         ReportRepository(d).save_raw(

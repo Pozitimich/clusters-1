@@ -1,113 +1,100 @@
-# domain/resource_ledger.py
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from domain.game_rules import GameRules
+from domain import stats as _stats
 from domain.logistics import location_in_logistics_zone
 from domain.models import (
     Action,
     BuildBuildingAction,
     Building,
-    BuildingType,
     GameMap,
-    LocationType,
     ProduceUnitAction,
+    Unit,
 )
+from domain.tags import TAG_EXTRACTOR, TAG_INCOME_SOURCE, has_tag
 
 
 @dataclass
 class ResourceProjection:
-    current_metal: int = 0
-    current_crystals: int = 0
-    income_metal: int = 0
-    income_crystals: int = 0
-    spent_metal: int = 0
-    spent_crystals: int = 0
+    current: dict[str, int] = field(default_factory=dict)
+    income: dict[str, int] = field(default_factory=dict)
+    spent: dict[str, int] = field(default_factory=dict)
 
-    @property
-    def expected_metal(self) -> int:
-        return self.current_metal + self.income_metal - self.spent_metal
+    def _names(self) -> set[str]:
+        return set(self.current) | set(self.income) | set(self.spent)
 
-    @property
-    def expected_crystals(self) -> int:
-        return self.current_crystals + self.income_crystals - self.spent_crystals
+    def expected(self, name: str) -> int:
+        return (
+            self.current.get(name, 0)
+            + self.income.get(name, 0)
+            - self.spent.get(name, 0)
+        )
 
     @property
     def valid(self) -> bool:
-        return self.expected_metal >= 0 and self.expected_crystals >= 0
+        return all(self.expected(name) >= 0 for name in self._names())
 
 
 def compute_income(
     login: str,
     buildings: list[Building],
     game_map: GameMap,
-) -> tuple[int, int]:
-    """
-    Доход за ход:
-    - город: +1 металл;
-    - добытчик на астероидах/кристаллах: +2 ресурса, но только если
-      локация в зоне логистики, соединённой с вратами.
-    """
-    metal = 0
-    crystals = 0
+    units: list[Unit] | None = None,
+    overrides: dict | None = None,
+) -> dict[str, int]:
+    income: dict[str, int] = {}
     for b in buildings:
         if b.owner != login:
             continue
-
-        if b.type is BuildingType.CITY:
-            metal += GameRules.CITY_INCOME["metal"]
-            continue
-
-        if b.type is not BuildingType.EXTRACTOR:
-            continue
-
-        in_zone, connected = location_in_logistics_zone(
-            login, b.location_id, game_map, buildings
+        st = _stats.resolve_building_stats(
+            b.type, login=b.owner, object_id=b.id, overrides=overrides
         )
-        if not (in_zone and connected):
+        if not has_tag(st, TAG_INCOME_SOURCE):
             continue
-
-        loc = game_map.locations.get(b.location_id)
-        if loc is None:
-            continue
-        if loc.type is LocationType.ASTEROID_FIELD:
-            metal += GameRules.EXTRACTOR_INCOME["asteroid_field"]["metal"]
-        elif loc.type is LocationType.CRYSTAL_FIELD:
-            crystals += GameRules.EXTRACTOR_INCOME["crystal_field"]["crystals"]
-    return metal, crystals
-
-
-def action_cost(action: Action) -> tuple[int, int]:
+        flat = st.get("income") or {}
+        for name, amount in flat.items():
+            income[name] = income.get(name, 0) + amount
+        if has_tag(st, TAG_EXTRACTOR):
+            in_zone, connected = location_in_logistics_zone(
+                login, b.location_id, game_map, buildings, units, overrides
+            )
+            if not (in_zone and connected):
+                continue
+            loc = game_map.locations.get(b.location_id)
+            if loc is None:
+                continue
+            by_loc = st.get("income_by_location", {})
+            inc = by_loc.get(loc.type, {})
+            for name, amount in inc.items():
+                income[name] = income.get(name, 0) + amount
+    return income
+def action_cost(action: Action, overrides: dict | None = None) -> dict[str, int]:
     if isinstance(action, BuildBuildingAction):
-        name = action.building_type.value
+        name = action.building_type
+        st = _stats.resolve_building_stats(name, overrides=overrides)
     elif isinstance(action, ProduceUnitAction):
-        name = action.unit_type.value
+        name = action.unit_type
+        st = _stats.resolve_unit_stats(name, overrides=overrides)
     else:
-        return 0, 0
-    return GameRules.COST_METAL.get(name, 0), GameRules.COST_CRYSTALS.get(name, 0)
-
-
+        return {}
+    return dict(st.get("cost", {}))
 def project_resources(
     login: str,
-    current_metal: int,
-    current_crystals: int,
+    current_resources: dict[str, int],
     actions: list[Action],
     buildings: list[Building],
     game_map: GameMap,
+    units: list[Unit] | None = None,
+    overrides: dict | None = None,
 ) -> ResourceProjection:
-    income_metal, income_crystals = compute_income(login, buildings, game_map)
-    spent_metal = 0
-    spent_crystals = 0
+    income = compute_income(login, buildings, game_map, units, overrides)
+    spent: dict[str, int] = {}
     for action in actions:
-        m, c = action_cost(action)
-        spent_metal += m
-        spent_crystals += c
+        for name, amount in action_cost(action, overrides).items():
+            spent[name] = spent.get(name, 0) + amount
     return ResourceProjection(
-        current_metal=current_metal,
-        current_crystals=current_crystals,
-        income_metal=income_metal,
-        income_crystals=income_crystals,
-        spent_metal=spent_metal,
-        spent_crystals=spent_crystals,
+        current=dict(current_resources),
+        income=income,
+        spent=spent,
     )

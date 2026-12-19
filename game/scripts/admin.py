@@ -39,14 +39,23 @@ def _services():
 
 def cmd_create(args):
     _, sessions, *_ = _services()
+    ratios = {}
+    if args.ratios:
+        for part in args.ratios.split(","):
+            if "=" not in part:
+                raise SystemExit(f"bad ratio: {part}")
+            k, v = part.split("=", 1)
+            ratios[k.strip()] = float(v)
+    else:
+        from domain import stats as _stats
+        for loc_name, loc_stats in _stats.load_defaults().get("locations", {}).items():
+            ratios[loc_name] = loc_stats.get("default_ratio", 0.0)
     cfg = SessionConfig(
         session_id=args.id,
         map_width=args.width,
         map_height=args.height,
         target_location_count=args.locations,
-        star_ratio=args.star,
-        asteroid_ratio=args.asteroid,
-        crystal_ratio=args.crystal,
+        location_ratios=ratios,
         min_distance=args.min_distance,
         seed=args.seed,
         session_turns=args.turns,
@@ -73,7 +82,6 @@ def cmd_set_spawn_mode(args):
     s = sessions.load_session(args.id)
     s.config.spawn_mode = args.mode
     sessions.save_session(s)
-    # config.json тоже обновить
     from infrastructure.repositories import ConfigRepository
     from infrastructure.serialization_config import config_to_dict
     cfg = AppConfig.from_env()
@@ -95,8 +103,7 @@ def cmd_players(args):
         out.append({
             "login": login,
             "letter": p.letter,
-            "metal": p.metal,
-            "crystals": p.crystals,
+            "resources": dict(p.resources),
             "eliminated": p.eliminated,
         })
     print(json.dumps({"players": out}, ensure_ascii=False, indent=2))
@@ -151,52 +158,49 @@ def cmd_token(args):
     }, ensure_ascii=False, indent=2))
 
 
-def _recompute_location_owners(map_repo: MapRepository, buildings: dict) -> None:
-    game_map = map_from_dict(map_repo.load_raw())
-    for loc in game_map.locations.values():
-        shipyards = [
-            b for b in buildings.values()
-            if b.get("location_id") == loc.id and b.get("type") == "shipyard"
-        ]
-        if not shipyards:
-            loc.owner = None
-        else:
-            loc.owner = shipyards[0].get("owner")
-    map_repo.save_raw(map_to_dict(game_map))
-
-
 def cmd_remove_player(args):
     cfg, sessions, *_ = _services()
-    session = sessions.load_session(args.id)
-    login = args.login
-    if login not in session.players:
+    from services.player_removal_service import PlayerRemovalService
+
+    service = PlayerRemovalService(sessions, cfg.sessions_root)
+    if not service.remove(args.id, args.login):
         print(json.dumps({"ok": False, "error": "player not found"}))
         return
+    print(json.dumps({"ok": True, "removed": args.login}))
 
-    d = cfg.sessions_root / args.id
-    state_repo = StateRepository(d)
-    snapshot = state_repo.load_snapshot(session.turn) or {
-        "buildings": {},
-        "units": {},
-        "construction_sites": {},
-    }
-    units = snapshot.setdefault("units", {})
-    buildings = snapshot.setdefault("buildings", {})
 
-    for uid in [uid for uid, u in units.items() if u.get("owner") == login]:
-        units.pop(uid, None)
-    for b in buildings.values():
-        if b.get("owner") == login:
-            b["owner"] = None
+def cmd_set_override(args):
+    cfg, sessions, *_ = _services()
+    from services.overrides_service import OverridesService
 
-    session.players.pop(login, None)
-    sessions.save_session(session)
-    state_repo.save_snapshot(session.turn, snapshot)
+    service = OverridesService(sessions, cfg.sessions_root)
+    stats = json.loads(args.stats) if args.stats else {}
+    data = service.set_override(
+        args.id, args.scope, args.target, stats,
+        kind=args.kind, type_name=args.type_name,
+    )
+    print(json.dumps({"ok": True, "overrides": data}, ensure_ascii=False, indent=2))
 
-    map_repo = MapRepository(d)
-    _recompute_location_owners(map_repo, buildings)
 
-    print(json.dumps({"ok": True, "removed": login}))
+def cmd_show_overrides(args):
+    cfg, sessions, *_ = _services()
+    from services.overrides_service import OverridesService
+
+    service = OverridesService(sessions, cfg.sessions_root)
+    data = service.load(args.id)
+    print(json.dumps({"overrides": data}, ensure_ascii=False, indent=2))
+
+
+def cmd_clear_override(args):
+    cfg, sessions, *_ = _services()
+    from services.overrides_service import OverridesService
+
+    service = OverridesService(sessions, cfg.sessions_root)
+    data = service.clear_override(
+        args.id, args.scope, target=args.target,
+        kind=args.kind, type_name=args.type_name,
+    )
+    print(json.dumps({"ok": True, "overrides": data}, ensure_ascii=False, indent=2))
 
 
 def main():
@@ -208,9 +212,8 @@ def main():
     c.add_argument("--width", type=float, required=True)
     c.add_argument("--height", type=float, required=True)
     c.add_argument("--locations", type=int, required=True)
-    c.add_argument("--star", type=float, required=True)
-    c.add_argument("--asteroid", type=float, required=True)
-    c.add_argument("--crystal", type=float, required=True)
+    c.add_argument("--ratios", default=None,
+                   help="comma-separated name=ratio (по умолчанию — из defaults.json)")
     c.add_argument("--min-distance", type=float, required=True)
     c.add_argument("--seed", type=int)
     c.add_argument("--turns", type=int, default=None)
@@ -265,6 +268,27 @@ def main():
     rp.add_argument("id")
     rp.add_argument("login")
     rp.set_defaults(func=cmd_remove_player)
+
+    so = sub.add_parser("set-override")
+    so.add_argument("id")
+    so.add_argument("scope", choices=["all_players", "player", "object"])
+    so.add_argument("--target", default=None)
+    so.add_argument("--kind", default=None)
+    so.add_argument("--type-name", default=None)
+    so.add_argument("--stats", default="{}")
+    so.set_defaults(func=cmd_set_override)
+
+    sh = sub.add_parser("show-overrides")
+    sh.add_argument("id")
+    sh.set_defaults(func=cmd_show_overrides)
+
+    co = sub.add_parser("clear-override")
+    co.add_argument("id")
+    co.add_argument("scope", choices=["all_players", "player", "object"])
+    co.add_argument("--target", default=None)
+    co.add_argument("--kind", default=None)
+    co.add_argument("--type-name", default=None)
+    co.set_defaults(func=cmd_clear_override)
 
     args = p.parse_args()
     args.func(args)

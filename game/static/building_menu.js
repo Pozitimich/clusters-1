@@ -1,5 +1,4 @@
-// static/building_menu.js
-import { buildableOn, costFor, logisticsRadius } from "./rules.js";
+import { buildableOn, costFor, logisticsRadius, hasTag } from "./rules.js";
 import {
   canBuildAt,
   canProduceAt,
@@ -31,8 +30,9 @@ function costTitle(typeName, locationId) {
     ? cityCostWithHub(locationId)
     : costFor(typeName);
   const parts = [];
-  if (c.metal) parts.push(`${c.metal} metal`);
-  if (c.crystals) parts.push(`${c.crystals} crystal${c.crystals === 1 ? "" : "s"}`);
+  for (const [name, amount] of Object.entries(c)) {
+    if (amount) parts.push(`${amount} ${name}`);
+  }
   return parts.join(" | ");
 }
 
@@ -76,7 +76,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
 
   for (const t of buildableOn(loc.type)) {
     const cost = costTitle(t, locationId);
-    const isLogistics = t === "city" || t === "logistics_hub";
+    const isLogistics = hasTag(t, "logistics_center") || t === "city" || t === "logistics_hub";
 
     if (canBuildAt(locationId, t)) {
       addMenuItem(menu, `Build ${t}`, {
@@ -133,7 +133,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
     });
   }
 
-  const hasShipyard = loc.buildings.some((b) => b.is_mine && b.type === "shipyard");
+  const hasShipyard = loc.buildings.some((b) => b.is_mine && hasTag(b.type, "can_produce"));
   if (hasShipyard) {
     if (canProduceAt(locationId, "scout")) {
       addMenuItem(menu, "Produce scout", {

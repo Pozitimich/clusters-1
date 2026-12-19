@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from domain import stats as _stats
+from domain import stats as _stats
 from domain.battle import resolve_battle
 from domain.game_rules import GameRules
 from domain.models import (
@@ -11,7 +13,6 @@ from domain.models import (
     BattleAction,
     BuildBuildingAction,
     Building,
-    BuildingType,
     CancelConstructionAction,
     ConstructionSite,
     GameMap,
@@ -20,11 +21,12 @@ from domain.models import (
     Session,
     SessionStatus,
     Unit,
-    UnitType,
 )
 from domain.resource_ledger import action_cost, compute_income
 from domain.validation_rules import (
     _build_route,
+    build_neighbor_graph,
+    build_neighbor_graph,
     check_battle,
     check_build_building,
     check_cancel_construction,
@@ -49,6 +51,7 @@ from infrastructure.serialization import (
 )
 from services.scoring_service import ScoringService
 from services.session_service import SessionService
+from services.stats_cache import StatsCache
 
 
 @dataclass
@@ -63,6 +66,7 @@ class TurnService:
         self.session_service = session_service
         self.sessions_root = sessions_root
         self.scoring_service = ScoringService(sessions_root)
+        self.stats_cache = StatsCache(sessions_root)
 
     def _lock_path(self, session_id: str) -> Path:
         return self.sessions_root / session_id / ".lock"
@@ -135,17 +139,18 @@ class TurnService:
         state = self._load_state(session_id, session.turn)
         log_repo = LogRepository(d)
         orders_repo = OrdersRepository(d)
+        overrides = self.stats_cache.overrides(session_id, session.turn)
 
         drafts: dict[str, list[Action]] = {}
         for login in session.players:
             raw = orders_repo.load_draft(session.turn, login)
             drafts[login] = self._actions_from_raw(raw or [])
 
-        self._income_phase(session, state, game_map)
-        self._construction_phase(session, state, game_map, drafts, log_repo)
-        self._unit_production_phase(session, state, game_map, drafts, log_repo)
-        self._movement_phase(session, state, game_map, drafts, log_repo)
-        self._battle_phase(session, state, game_map, drafts, log_repo)
+        self._income_phase(session, state, game_map, overrides)
+        self._construction_phase(session, state, game_map, drafts, log_repo, overrides)
+        self._unit_production_phase(session, state, game_map, drafts, log_repo, overrides)
+        self._movement_phase(session, state, game_map, drafts, log_repo, overrides)
+        self._battle_phase(session, state, game_map, drafts, log_repo, overrides)
 
         MapRepository(d).save_raw(map_to_dict(game_map))
 
@@ -168,7 +173,6 @@ class TurnService:
             self._finalize(session)
 
         return session
-
     def _finalize(self, session: Session) -> None:
         report = self.scoring_service.score(session)
         self.scoring_service.save_report(session, report)
@@ -177,15 +181,17 @@ class TurnService:
 
     # ---------- Фазы ----------
 
-    def _income_phase(self, session, state, game_map):
+    def _income_phase(self, session, state, game_map, overrides=None):
         for login, player in session.players.items():
-            income_m, income_c = compute_income(
-                login, list(state.buildings.values()), game_map
+            income = compute_income(
+                login, list(state.buildings.values()), game_map,
+                list(state.units.values()), overrides,
             )
-            player.metal += income_m
-            player.crystals += income_c
-
+            for name, amount in income.items():
+                player.resources[name] = player.resources.get(name, 0) + amount
     def _advance_building_sites(self, state: _State) -> None:
+        from domain.tags import TAG_HUB, TAG_LOGISTICS_CENTER, has_tag
+
         finished: list[str] = []
         for sid, cs in list(state.construction_sites.items()):
             if cs.target_kind != "building":
@@ -198,28 +204,30 @@ class TurnService:
             new_id = self._next_id("bld", state.buildings)
             state.buildings[new_id] = Building(
                 id=new_id,
-                type=BuildingType(cs.type_name),
+                type=cs.type_name,
                 owner=cs.owner,
                 location_id=cs.location_id,
             )
-            if cs.type_name == "city":
+            st = _stats.resolve_building_stats(cs.type_name)
+            if has_tag(st, TAG_LOGISTICS_CENTER) and not has_tag(st, TAG_HUB):
                 for bid, b in list(state.buildings.items()):
                     if (
                         b.location_id == cs.location_id
                         and b.owner == cs.owner
-                        and b.type is BuildingType.LOGISTICS_HUB
                     ):
-                        state.buildings.pop(bid, None)
+                        bst = _stats.resolve_building_stats(b.type)
+                        if has_tag(bst, TAG_HUB):
+                            state.buildings.pop(bid, None)
                 for s_id, s in list(state.construction_sites.items()):
                     if (
                         s.location_id == cs.location_id
                         and s.owner == cs.owner
                         and s.target_kind == "building"
-                        and s.type_name == "logistics_hub"
                     ):
-                        state.construction_sites.pop(s_id, None)
-
-    def _construction_phase(self, session, state, game_map, drafts, log_repo):
+                        sst = _stats.resolve_building_stats(s.type_name)
+                        if has_tag(sst, TAG_HUB):
+                            state.construction_sites.pop(s_id, None)
+    def _construction_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if isinstance(action, BuildBuildingAction):
@@ -227,43 +235,32 @@ class TurnService:
                         login, action, game_map,
                         list(state.buildings.values()),
                         list(state.units.values()),
+                        overrides,
                     )
                     if reason is not None:
                         self._log_rejected(log_repo, session, login, action, reason)
                         continue
                     player = session.players[login]
-                    cost_m, cost_c = action_cost(action)
-                    if action.building_type is BuildingType.CITY:
-                        has_hub = any(
-                            b.location_id == action.location_id
-                            and b.owner == login
-                            and b.type is BuildingType.LOGISTICS_HUB
-                            for b in state.buildings.values()
-                        ) or any(
-                            cs.location_id == action.location_id
-                            and cs.owner == login
-                            and cs.target_kind == "building"
-                            and cs.type_name == "logistics_hub"
-                            for cs in state.construction_sites.values()
-                        )
-                        if has_hub:
-                            cost_m = max(0, cost_m - GameRules.COST_METAL["logistics_hub"])
-                            cost_c = max(0, cost_c - GameRules.COST_CRYSTALS["logistics_hub"])
-                    if player.metal < cost_m or player.crystals < cost_c:
+                    cost = action_cost(action, overrides)
+                    if any(player.resources.get(n, 0) < amt for n, amt in cost.items()):
                         self._log_rejected(
                             log_repo, session, login, action, "insufficient resources"
                         )
                         continue
-                    player.metal -= cost_m
-                    player.crystals -= cost_c
+                    for n, amt in cost.items():
+                        player.resources[n] = player.resources.get(n, 0) - amt
                     site_id = self._next_id("cs", state.construction_sites)
+                    st = _stats.resolve_building_stats(
+                        action.building_type, login=login, overrides=overrides
+                    )
+                    turns = st.get("build_turns", 0)
                     state.construction_sites[site_id] = ConstructionSite(
                         id=site_id,
                         owner=login,
                         target_kind="building",
-                        type_name=action.building_type.value,
+                        type_name=action.building_type,
                         location_id=action.location_id,
-                        turns_left=GameRules.BUILD_TURNS[action.building_type.value],
+                        turns_left=turns,
                         started_turn=session.turn,
                     )
                 elif isinstance(action, CancelConstructionAction):
@@ -277,11 +274,11 @@ class TurnService:
                         continue
                     cs = state.construction_sites.pop(action.construction_site_id)
                     player = session.players[login]
-                    player.metal += GameRules.COST_METAL.get(cs.type_name, 0)
-                    player.crystals += GameRules.COST_CRYSTALS.get(cs.type_name, 0)
+                    st = _stats.resolve_building_stats(cs.type_name, login=login, overrides=overrides)
+                    for n, amt in st.get("cost", {}).items():
+                        player.resources[n] = player.resources.get(n, 0) + amt
         self._advance_building_sites(state)
-
-    def _unit_production_phase(self, session, state, game_map, drafts, log_repo):
+    def _unit_production_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, ProduceUnitAction):
@@ -290,27 +287,32 @@ class TurnService:
                     login, action, game_map,
                     list(state.buildings.values()),
                     list(state.construction_sites.values()),
+                    overrides,
                 )
                 if reason is not None:
                     self._log_rejected(log_repo, session, login, action, reason)
                     continue
                 player = session.players[login]
-                cost_m, cost_c = action_cost(action)
-                if player.metal < cost_m or player.crystals < cost_c:
+                cost = action_cost(action, overrides)
+                if any(player.resources.get(n, 0) < amt for n, amt in cost.items()):
                     self._log_rejected(
                         log_repo, session, login, action, "insufficient resources"
                     )
                     continue
-                player.metal -= cost_m
-                player.crystals -= cost_c
+                for n, amt in cost.items():
+                    player.resources[n] = player.resources.get(n, 0) - amt
                 site_id = self._next_id("cs", state.construction_sites)
+                st = _stats.resolve_unit_stats(
+                    action.unit_type, login=login, overrides=overrides
+                )
+                turns = st.get("build_turns", 0)
                 state.construction_sites[site_id] = ConstructionSite(
                     id=site_id,
                     owner=login,
                     target_kind="unit",
-                    type_name=action.unit_type.value,
+                    type_name=action.unit_type,
                     location_id=action.location_id,
-                    turns_left=GameRules.BUILD_TURNS[action.unit_type.value],
+                    turns_left=turns,
                     started_turn=session.turn,
                 )
         finished: list[str] = []
@@ -325,13 +327,13 @@ class TurnService:
             new_id = self._next_id("unit", state.units)
             state.units[new_id] = Unit(
                 id=new_id,
-                type=UnitType(cs.type_name),
+                type=cs.type_name,
                 owner=cs.owner,
                 location_id=cs.location_id,
             )
-
-    def _movement_phase(self, session, state, game_map, drafts, log_repo):
+    def _movement_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         moved_units: set[str] = set()
+        neighbor_graph = build_neighbor_graph(game_map)
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, MoveUnitAction):
@@ -339,6 +341,7 @@ class TurnService:
                 reason = check_move_unit(
                     login, action, game_map,
                     list(state.units.values()), moved_units,
+                    neighbor_graph=neighbor_graph, overrides=overrides,
                 )
                 if reason is not None:
                     self._log_rejected(log_repo, session, login, action, reason)
@@ -350,13 +353,18 @@ class TurnService:
                 source = game_map.locations.get(unit.location_id)
                 target = game_map.locations.get(action.target_location_id)
                 if source and target:
+                    st = _stats.resolve_unit_stats(
+                        unit.type, login=unit.owner, object_id=unit.id, overrides=overrides
+                    )
+                    unit_range = st.get("range", 0)
                     dist = ((source.x - target.x) ** 2 + (source.y - target.y) ** 2) ** 0.5
-                    if dist <= GameRules.SCOUT_RANGE:
+                    if dist <= unit_range:
                         unit.location_id = action.target_location_id
                         unit.route = []
                     else:
                         unit.route = _build_route(
-                            unit.location_id, action.target_location_id, game_map
+                            unit.location_id, action.target_location_id, game_map,
+                            neighbor_graph=neighbor_graph, range_override=unit_range,
                         )
                 moved_units.add(unit.id)
 
@@ -365,8 +373,7 @@ class TurnService:
                 continue
             next_loc = unit.route.pop(0)
             unit.location_id = next_loc
-
-    def _battle_phase(self, session, state, game_map, drafts, log_repo):
+    def _battle_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         battles: list[tuple[str, str, str | None]] = []
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
@@ -376,6 +383,7 @@ class TurnService:
                     login, action, game_map,
                     list(state.buildings.values()),
                     list(state.units.values()),
+                    overrides,
                 )
                 if reason is not None:
                     self._log_rejected(log_repo, session, login, action, reason)
@@ -419,6 +427,7 @@ class TurnService:
                 attacker, target_login, location_id,
                 list(state.buildings.values()),
                 list(state.units.values()),
+                overrides,
             )
             for uid in result.destroyed_units:
                 state.units.pop(uid, None)
@@ -436,27 +445,37 @@ class TurnService:
                 },
             )
 
-        self._recompute_location_owners(state, game_map)
+        self._recompute_location_owners(state, game_map, overrides)
         self._remove_players_without_shipyard(session, state, log_repo)
+    def _recompute_location_owners(self, state: _State, game_map: GameMap, overrides=None) -> None:
+        from domain.tags import TAG_CAN_PRODUCE, has_tag
 
-    def _recompute_location_owners(self, state: _State, game_map: GameMap) -> None:
         for loc in game_map.locations.values():
-            city_or_ship = next(
-                (
-                    b for b in state.buildings.values()
-                    if b.location_id == loc.id
-                    and b.type in (BuildingType.CITY, BuildingType.SHIPYARD)
-                ),
-                None,
-            )
-            loc.owner = city_or_ship.owner if city_or_ship is not None else None
+            owner = None
+            for b in state.buildings.values():
+                if b.location_id != loc.id:
+                    continue
+                st = _stats.resolve_building_stats(
+                    b.type, login=b.owner, object_id=b.id, overrides=overrides
+                )
+                if has_tag(st, TAG_CAN_PRODUCE):
+                    owner = b.owner
+                    break
+            loc.owner = owner
+    def _remove_players_without_shipyard(self, session, state, log_repo, overrides=None):
+        from domain.tags import TAG_CAN_PRODUCE, has_tag
 
-    def _remove_players_without_shipyard(self, session, state, log_repo):
         for login in list(session.players.keys()):
-            has_shipyard = any(
-                b.owner == login and b.type is BuildingType.SHIPYARD
-                for b in state.buildings.values()
-            )
+            has_shipyard = False
+            for b in state.buildings.values():
+                if b.owner != login:
+                    continue
+                st = _stats.resolve_building_stats(
+                    b.type, login=b.owner, object_id=b.id, overrides=overrides
+                )
+                if has_tag(st, TAG_CAN_PRODUCE):
+                    has_shipyard = True
+                    break
             if has_shipyard:
                 continue
             for uid in [u.id for u in state.units.values() if u.owner == login]:
@@ -475,7 +494,6 @@ class TurnService:
                     "action": None,
                 },
             )
-
     def _log_rejected(self, log_repo, session, login, action, reason):
         log_repo.append(
             session.turn,
@@ -504,14 +522,14 @@ class TurnService:
                 result.append(
                     BuildBuildingAction(
                         location_id=d["location_id"],
-                        building_type=BuildingType(d["building_type"]),
+                        building_type=d["building_type"],
                     )
                 )
             elif kind == "produce_unit":
                 result.append(
                     ProduceUnitAction(
                         location_id=d["location_id"],
-                        unit_type=UnitType(d["unit_type"]),
+                        unit_type=d["unit_type"],
                     )
                 )
             elif kind == "move_unit":
