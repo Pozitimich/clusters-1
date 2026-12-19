@@ -18,9 +18,6 @@ from services.session_service import SessionService
 _LOGIN_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-_LOGIN_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
 class RegistrationService:
     """
     Регистрация игрока в сессии.

@@ -285,7 +285,7 @@ class ViewService:
                     MoveUnitAction(
                         unit_id=d["unit_id"],
                         target_location_id=d["target_location_id"],
-                        route=list(d.get("route", [])),
+                        route=list(d.get("route") or []),
                     )
                 )
             elif kind == "cancel_construction":

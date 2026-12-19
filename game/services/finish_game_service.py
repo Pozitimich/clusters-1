@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from domain.errors import SessionAlreadyArchived, SessionNotFinished
+from domain.errors import SessionAlreadyArchived
 from domain.models import Session, SessionStatus
 
 from services.scoring_service import ScoringService

@@ -11,8 +11,6 @@ def _building(bid, owner, btype="extractor", loc="loc1"):
 
 
 def test_win_destroys_loser_units_and_transfers_buildings():
-    units = [_unit("a1", "alice"), _unit("b1", "bob")]
-    buildings = [_building("bld_b", "bob")]
     units = [_unit("a1", "alice"), _unit("a2", "alice"), _unit("b1", "bob")]
     buildings = [_building("bld_b", "bob")]
     res = resolve_battle("alice", "bob", "loc1", buildings, units)

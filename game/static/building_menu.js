@@ -1,4 +1,4 @@
-import { buildableOn, costFor, logisticsRadius, hasTag } from "./rules.js";
+import { buildableOn, costFor, logisticsRadius, hasTag, rules } from "./rules.js";
 import { costForAt } from "./validation.js";
 import {
   canBuildAt,
@@ -75,7 +75,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
   for (const t of buildableOn(loc.type)) {
     if ((loc.buildings || []).some((b) => b.is_mine && b.type === t)) continue;
     const cost = costTitle(t, locationId);
-    const isLogistics = hasTag(t, "logistics_center") || t === "city" || t === "logistics_hub";
+    const isLogistics = hasTag(t, "logistics_center");
 
     if (canBuildAt(locationId, t)) {
       addMenuItem(menu, `Build ${t}`, {
@@ -134,51 +134,54 @@ export function openBuildingMenu(locationId, clientX, clientY) {
 
   const hasShipyard = loc.buildings.some((b) => b.is_mine && hasTag(b.type, "can_produce"));
   if (hasShipyard) {
-    if (canProduceAt(locationId, "scout")) {
-      addMenuItem(menu, "Produce scout", {
-        hover: costTitle("scout"),
-        onClick: () => {
-          addDraftAction({ kind: "produce_unit", location_id: locationId, type_name: "scout" });
-          closeContextMenu();
-          renderAll();
-        },
-      });
-    } else {
-      const draftUnit = activeDraftUnitProductionAt(locationId);
+    const unitTypes = Object.keys(rules().units || {});
+    for (const utype of unitTypes) {
+      if (canProduceAt(locationId, utype)) {
+        addMenuItem(menu, `Produce ${utype}`, {
+          hover: costTitle(utype),
+          onClick: () => {
+            addDraftAction({ kind: "produce_unit", location_id: locationId, type_name: utype });
+            closeContextMenu();
+            renderAll();
+          },
+        });
+        continue;
+      }
+      const draftUnit = activeDraftUnitProductionAt(locationId, utype);
       if (draftUnit) {
-        const turns = busyTurnsLeftForUnit(locationId);
-        addMenuItem(menu, `Cancel scout (${turns} turns)`, {
-          hover: costTitle("scout"),
+        const turns = busyTurnsLeftForUnit(locationId, utype);
+        addMenuItem(menu, `Cancel ${utype} (${turns} turns)`, {
+          hover: costTitle(utype),
           onClick: () => {
             removeDraftAction(
-              (a) => a.kind === "produce_unit" && a.location_id === locationId
+              (a) =>
+                a.kind === "produce_unit" &&
+                a.location_id === locationId &&
+                a.type_name === utype
             );
             closeContextMenu();
             renderAll();
           },
         });
-      } else {
-        const site = activeUnitConstructionSiteAt(locationId);
-        if (site && site.cancellable) {
-          addMenuItem(menu, `Cancel scout (${site.turns_left} turns)`, {
-            hover: costTitle("scout"),
-            onClick: () => {
-              addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
-              closeContextMenu();
-              renderAll();
-            },
-          });
-        } else if (site && !site.cancellable) {
-          addMenuItem(menu, `Shipyard busy (${site.turns_left} turns)`, {
-            disabled: true,
-            hover: `${costTitle("scout")} — shipyard busy, ${site.turns_left} turns left`,
-          });
-        } else {
-          addMenuItem(menu, "Shipyard busy", {
-            disabled: true,
-            hover: `${costTitle("scout")} — shipyard busy`,
-          });
-        }
+        continue;
+      }
+      const site = activeUnitConstructionSiteAt(locationId, utype);
+      if (site && site.cancellable) {
+        addMenuItem(menu, `Cancel ${utype} (${site.turns_left} turns)`, {
+          hover: costTitle(utype),
+          onClick: () => {
+            addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
+            closeContextMenu();
+            renderAll();
+          },
+        });
+        continue;
+      }
+      if (site && !site.cancellable) {
+        addMenuItem(menu, `Shipyard busy (${utype}, ${site.turns_left} turns)`, {
+          disabled: true,
+          hover: `${costTitle(utype)} — shipyard busy, ${site.turns_left} turns left`,
+        });
       }
     }
   }

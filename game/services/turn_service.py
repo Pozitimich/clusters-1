@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from domain import stats as _stats
-from domain import stats as _stats
 from domain.battle import resolve_battle
 from domain.game_rules import GameRules
 from domain.models import (
@@ -25,7 +24,6 @@ from domain.models import (
 from domain.resource_ledger import action_cost, compute_income
 from domain.validation_rules import (
     _build_route,
-    build_neighbor_graph,
     build_neighbor_graph,
     check_battle,
     check_build_building,
@@ -548,7 +546,7 @@ class TurnService:
                     MoveUnitAction(
                         unit_id=d["unit_id"],
                         target_location_id=d["target_location_id"],
-                        route=list(d.get("route", [])),
+                        route=list(d.get("route") or []),
                     )
                 )
             elif kind == "cancel_construction":

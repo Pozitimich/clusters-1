@@ -82,10 +82,6 @@ def cmd_set_spawn_mode(args):
     s = sessions.load_session(args.id)
     s.config.spawn_mode = args.mode
     sessions.save_session(s)
-    from infrastructure.repositories import ConfigRepository
-    from infrastructure.serialization_config import config_to_dict
-    cfg = AppConfig.from_env()
-    ConfigRepository(cfg.sessions_root / args.id).save_raw(config_to_dict(s.config))
     print(json.dumps({"ok": True, "spawn_mode": s.config.spawn_mode}))
 
 

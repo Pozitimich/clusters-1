@@ -68,13 +68,6 @@ def _has_own_shipyard(login, location_id, buildings, overrides):
         and has_tag(_stats.resolve_building_stats(b.type, login=b.owner, object_id=b.id, overrides=overrides), TAG_CAN_PRODUCE)
         for b in buildings
     )
-def _has_own_city(login, location_id, buildings):
-    return any(
-        b.owner == login and b.location_id == location_id and b.type.value == "city"
-        for b in buildings
-    )
-
-
 def side_power(login, location_id, buildings, units, overrides=None):
     own = 0
     enemy = 0
@@ -351,22 +344,15 @@ def check_battle(login, action, game_map, buildings, units, overrides=None):
             return "cannot fight yourself"
         if action.target_login not in enemies:
             return "target player has no objects at this location"
-        target = action.target_login
-        own_power, enemy_power = power_against(
-            login, target, action.location_id, buildings, units, overrides
+        return _check_battle_against(
+            login, action.target_login, action.location_id,
+            buildings, units, overrides,
         )
-        if own_power < enemy_power:
-            return "own power is less than enemy power"
-        if own_power == enemy_power:
-            target_units = [
-                u for u in units
-                if u.location_id == action.location_id and u.owner == target
-            ]
-            if not target_units:
-                return "tie without enemy units: battle not allowed"
-        return None
     if len(enemies) == 1:
-        return None
+        return _check_battle_against(
+            login, enemies[0], action.location_id,
+            buildings, units, overrides,
+        )
     if len(enemies) > 1:
         return "multiple enemies: choose target_login"
     if neutral_buildings:
@@ -391,4 +377,18 @@ def _route_is_valid(unit, source_loc, target_loc, route, unit_range, game_map) -
         prev = loc
     if route[-1] != target_loc.id:
         return "route does not end at target location"
+    return None
+def _check_battle_against(login, target, location_id, buildings, units, overrides):
+    own_power, enemy_power = power_against(
+        login, target, location_id, buildings, units, overrides
+    )
+    if own_power < enemy_power:
+        return "own power is less than enemy power"
+    if own_power == enemy_power:
+        target_units = [
+            u for u in units
+            if u.location_id == location_id and u.owner == target
+        ]
+        if not target_units:
+            return "tie without enemy units: battle not allowed"
     return None

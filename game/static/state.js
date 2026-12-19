@@ -23,7 +23,6 @@ export function initState(view) {
   state.previewLogistics = null;
   state.routeCache = {};
   if (mapChanged) {
-    state._neighborGraph = null;
     state._neighborGraphs = {};
     state._mapVersion = view.map_version;
   }

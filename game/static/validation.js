@@ -2,7 +2,7 @@ import {
   rules,
   costFor,
   buildableOn,
-  scoutRange,
+  defaultUnitRange,
   unitPower,
   buildingPower,
   hasTag,
@@ -173,24 +173,27 @@ export function projection() {
       expected: rv.current + rv.income,
     };
   }
+  const apply = (c, sign) => {
+    for (const [name, amount] of Object.entries(c)) {
+      if (!resources[name]) {
+        resources[name] = { current: 0, income: 0, spent: 0, expected: 0 };
+      }
+      resources[name].spent += sign * amount;
+      resources[name].expected -= sign * amount;
+    }
+  };
   for (const a of state.draft) {
     if (a.kind === "build_building") {
-      const c = costForAt(a.type_name, a.location_id);
-      for (const [name, amount] of Object.entries(c)) {
-        if (!resources[name]) {
-          resources[name] = { current: 0, income: 0, spent: 0, expected: 0 };
-        }
-        resources[name].spent += amount;
-        resources[name].expected -= amount;
-      }
+      apply(costForAt(a.type_name, a.location_id), 1);
     } else if (a.kind === "produce_unit") {
-      const c = costFor(a.type_name);
-      for (const [name, amount] of Object.entries(c)) {
-        if (!resources[name]) {
-          resources[name] = { current: 0, income: 0, spent: 0, expected: 0 };
-        }
-        resources[name].spent += amount;
-        resources[name].expected -= amount;
+      apply(costFor(a.type_name), 1);
+    } else if (a.kind === "cancel_construction") {
+      const site = findSite(a.construction_site_id);
+      if (site) {
+        const c = site.target_kind === "building"
+          ? costForAt(site.type_name, site.location_id)
+          : costFor(site.type_name);
+        apply(c, -1);
       }
     }
   }
@@ -221,6 +224,7 @@ export function canBuildAt(locationId, typeName) {
   }
   for (const nw of st.not_with || []) {
     if (hasOwnType(locationId, nw)) return false;
+    if (draftHasBuildingAt(locationId, nw)) return false;
   }
 
   const { own, enemy } = sidePower(locationId);
@@ -241,7 +245,7 @@ export function buildRoute(sourceId, targetId, range) {
   if (sourceId === targetId) return [];
   const byId = new Map(state.view.locations.map((l) => [l.id, l]));
   if (!byId.has(sourceId) || !byId.has(targetId)) return [];
-  const r = (range !== undefined && range !== null) ? range : scoutRange();
+  const r = (range !== undefined && range !== null) ? range : defaultUnitRange();
   const graph = neighborGraph(r);
   const prev = new Map();
   prev.set(sourceId, null);
@@ -275,11 +279,12 @@ export function canMoveUnit(unitId, targetLocationId) {
   if (!unitLoc) return false;
   const unit = unitLoc.units.find((u) => u.id === unitId);
   if (!unit || !hasTag(unit.type, "movable")) return false;
+  if (state.draft.some((a) => a.kind === "move_unit" && a.unit_id === unitId)) return false;
   const target = state.view.locations.find((l) => l.id === targetLocationId);
   if (!target) return false;
   if (unitLoc.id === target.id) return false;
   const st = (rules().units && rules().units[unit.type]) || {};
-  const range = st.range !== undefined ? st.range : scoutRange();
+  const range = st.range !== undefined ? st.range : defaultUnitRange();
   const dx = unitLoc.x - target.x;
   const dy = unitLoc.y - target.y;
   const dist = Math.hypot(dx, dy);
@@ -296,9 +301,12 @@ export function canCancelSite(siteId) {
   return false;
 }
 
-export function activeDraftUnitProductionAt(locationId) {
+export function activeDraftUnitProductionAt(locationId, typeName) {
   return state.draft.find(
-    (a) => a.kind === "produce_unit" && a.location_id === locationId
+    (a) =>
+      a.kind === "produce_unit" &&
+      a.location_id === locationId &&
+      (typeName === undefined || a.type_name === typeName)
   );
 }
 
@@ -311,12 +319,15 @@ export function activeDraftBuildingAt(locationId, typeName) {
   );
 }
 
-export function activeUnitConstructionSiteAt(locationId) {
+export function activeUnitConstructionSiteAt(locationId, typeName) {
   const loc = state.view.locations.find((l) => l.id === locationId);
   if (!loc) return null;
   return (
     loc.construction_sites.find(
-      (c) => c.is_mine && c.target_kind === "unit"
+      (c) =>
+        c.is_mine &&
+        c.target_kind === "unit" &&
+        (typeName === undefined || c.type_name === typeName)
     ) || null
   );
 }
@@ -334,10 +345,13 @@ export function activeBuildingConstructionSiteAt(locationId, typeName) {
   );
 }
 
-export function busyTurnsLeftForUnit(locationId) {
-  const draft = activeDraftUnitProductionAt(locationId);
-  if (draft) return (rules().units && rules().units.scout && rules().units.scout.build_turns) || 0;
-  const site = activeUnitConstructionSiteAt(locationId);
+export function busyTurnsLeftForUnit(locationId, typeName) {
+  const draft = activeDraftUnitProductionAt(locationId, typeName);
+  if (draft) {
+    const ut = (rules().units && rules().units[typeName]) || {};
+    return ut.build_turns || 0;
+  }
+  const site = activeUnitConstructionSiteAt(locationId, typeName);
   if (site) return site.turns_left;
   return 0;
 }
@@ -374,7 +388,7 @@ export function canAffordFor(locationId, typeName) {
   return true;
 }
 function neighborGraph(range) {
-  const r = (range !== undefined && range !== null) ? range : scoutRange();
+  const r = (range !== undefined && range !== null) ? range : defaultUnitRange();
   if (!state._neighborGraphs) state._neighborGraphs = {};
   if (state._neighborGraphs[r]) return state._neighborGraphs[r];
   const locs = state.view.locations;
@@ -392,4 +406,11 @@ function neighborGraph(range) {
   }
   state._neighborGraphs[r] = graph;
   return graph;
+}
+function findSite(siteId) {
+  for (const loc of state.view.locations) {
+    const s = (loc.construction_sites || []).find((c) => c.id === siteId);
+    if (s) return s;
+  }
+  return null;
 }

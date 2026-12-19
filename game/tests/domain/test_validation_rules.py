@@ -222,3 +222,13 @@ def test_hub_not_allowed_with_city_under_construction():
     assert check_build_building(
         "alice", act, m, [], [], construction_sites=[city_site]
     ) is not None
+def test_battle_single_enemy_checks_power_without_target_login():
+    from domain.models import BattleAction, Location, Unit
+    from domain.validation_rules import check_battle
+    loc = Location(id="loc1", type="star", x=0, y=0)
+    m = GameMap(width=10, height=10, locations={"loc1": loc})
+    own = Unit(id="u1", type="scout", owner="alice", location_id="loc1")
+    enemy1 = Unit(id="e1", type="scout", owner="bob", location_id="loc1")
+    enemy2 = Unit(id="e2", type="scout", owner="bob", location_id="loc1")
+    act = BattleAction(location_id="loc1")
+    assert check_battle("alice", act, m, [], [own, enemy1, enemy2]) is not None

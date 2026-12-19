@@ -28,10 +28,15 @@ export function buildableOn(locationType) {
   return out;
 }
 
-export function scoutRange() {
+export function defaultUnitRange() {
   const r = rules();
-  const scout = r.units && r.units.scout;
-  return (scout && scout.range) || 0;
+  const units = r.units || {};
+  for (const [name, st] of Object.entries(units)) {
+    if ((st.tags || []).includes("movable") && st.range !== undefined) {
+      return st.range;
+    }
+  }
+  return 0;
 }
 
 export function colorForLetter(letter) {

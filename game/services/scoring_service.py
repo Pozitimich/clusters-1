@@ -10,7 +10,7 @@ from domain.models import (
     Session,
     Unit,
 )
-from domain.tags import TAG_INCOME_SOURCE, has_tag
+
 from infrastructure.repositories import (
     OverridesRepository,
     ReportRepository,

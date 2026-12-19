@@ -1,6 +1,6 @@
 // static/map_render.js
 import { state } from "./state.js";
-import { rules, scoutRange, logisticsRadius, logisticsConnectRadius, locationRender } from "./rules.js";
+import { rules, defaultUnitRange, logisticsRadius, logisticsConnectRadius, locationRender, hasTag } from "./rules.js";
 import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -55,11 +55,11 @@ function logisticsCentersFor(login) {
   const res = [];
   for (const loc of state.view.locations) {
     const hasCenter = loc.buildings.some(
-      (b) => b.is_mine && (b.type === "city" || b.type === "logistics_hub")
+      (b) => b.is_mine && hasTag(b.type, "logistics_center")
     );
     if (hasCenter) {
       const hasGate = loc.buildings.some(
-        (b) => b.is_mine && b.type === "gate"
+        (b) => b.is_mine && hasTag(b.type, "gate")
       );
       res.push({
         id: loc.id,
@@ -104,10 +104,10 @@ function previewConnectsToGate(locationId) {
   if (!loc) return false;
   const R2 = logisticsConnectRadius();
   for (const other of state.view.locations) {
-    const hasGate = other.buildings.some((b) => b.is_mine && b.type === "gate");
+    const hasGate = other.buildings.some((b) => b.is_mine && hasTag(b.type, "gate"));
     const hasConnectedCenter =
       other.logistics_connected &&
-      other.buildings.some((b) => b.is_mine && (b.type === "city" || b.type === "logistics_hub"));
+      other.buildings.some((b) => b.is_mine && hasTag(b.type, "logistics_center"));
     if (!hasGate && !hasConnectedCenter) continue;
     const d = Math.hypot(loc.x - other.x, loc.y - other.y);
     if (d <= R2) return true;
@@ -512,7 +512,7 @@ function clearAndRender() {
       c.setAttribute("class", "move-radius");
       c.setAttribute("cx", px(src.x));
       c.setAttribute("cy", px(src.y));
-      c.setAttribute("r", String(scoutRange() * SCALE));
+      c.setAttribute("r", String(defaultUnitRange() * SCALE));
       c.setAttribute("fill", "none");
       c.setAttribute("stroke", "#1e90ff");
       c.setAttribute("stroke-width", "1");
@@ -531,7 +531,7 @@ function clearAndRender() {
     const unit = src.units.find((u) => u.id === a.unit_id);
     const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
     const unitSt = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
-    const unitRange = unitSt.range !== undefined ? unitSt.range : scoutRange();
+    const unitRange = unitSt.range !== undefined ? unitSt.range : defaultUnitRange();
     const route = routeFor(src.id, dst.id, unitRange);
     if (route.length > 0) {
       const pts = [{ x: from.x, y: from.y }];
@@ -565,7 +565,7 @@ function clearAndRender() {
       const unit = src.units.find((u) => u.id === state.pendingMove.unitId);
       const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
       const unitSt = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
-      const unitRange = unitSt.range !== undefined ? unitSt.range : scoutRange();
+      const unitRange = unitSt.range !== undefined ? unitSt.range : defaultUnitRange();
       const route = routeFor(src.id, dst.id, unitRange);
       if (route.length > 0) {
         const pts = [{ x: from.x, y: from.y }];
@@ -576,7 +576,7 @@ function clearAndRender() {
         drawPolyline(root, pts);
       } else {
         const d = Math.hypot(src.x - dst.x, src.y - dst.y);
-        if (d <= scoutRange()) {
+        if (d <= defaultUnitRange()) {
           const line = document.createElementNS(SVG_NS, "line");
           line.setAttribute("class", "hover-move-path");
           line.setAttribute("x1", from.x);
@@ -594,7 +594,6 @@ function clearAndRender() {
 }
 
 export function renderAll() {
-  state.routeCache = {};
   clearAndRender();
   window.dispatchEvent(new CustomEvent("map-rendered"));
   window.dispatchEvent(new CustomEvent("draft-updated"));

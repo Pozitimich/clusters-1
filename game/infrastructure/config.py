@@ -32,14 +32,13 @@ class AppConfig:
     @classmethod
     def from_env(cls) -> "AppConfig":
         file_cfg = _read_config_file()
+        base = Path(__file__).resolve().parent.parent
 
         root = os.environ.get("COSMIC_SESSIONS_ROOT") or file_cfg.get("sessions_root")
         if not root:
             root = "./sessions"
         root_path = Path(root)
         if not root_path.is_absolute():
-            # относительно корня проекта (где лежит config.json / game/)
-            base = Path(__file__).resolve().parent.parent
             root_path = (base / root_path).resolve()
 
         secret = os.environ.get("COSMIC_SECRET")
@@ -48,7 +47,10 @@ class AppConfig:
             secret = _secrets.token_hex(32)
 
         admin = os.environ.get("COSMIC_ADMIN_TOKEN", "admin")
-        static = Path(os.environ.get("COSMIC_STATIC_DIR", "./static") or "./static")
+        static_env = os.environ.get("COSMIC_STATIC_DIR", "./static") or "./static"
+        static = Path(static_env)
+        if not static.is_absolute():
+            static = (base / static).resolve()
         return cls(
             sessions_root=root_path,
             secret_key=secret,

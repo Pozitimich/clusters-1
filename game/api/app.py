@@ -51,6 +51,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.include_router(register.router)
     app.include_router(game.router)
     app.include_router(admin.router)
+    app.include_router(login_page.router)
 
     static_dir = Path(config.static_dir)
     static_dir.mkdir(parents=True, exist_ok=True)
@@ -58,4 +59,3 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     return app
 app = create_app()
-app.include_router(login_page.router)

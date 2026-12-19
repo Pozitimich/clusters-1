@@ -101,7 +101,7 @@ game/
 ## rendering/
 
 - **view_model.py** — `GameViewModel`, `PlayerView` (с `resources`), `LocationView`, `BuildingView`, `UnitView`, `ConstructionSiteView`, `DraftActionView`, `RulesView` (`locations`/`resources`/`buildings`/`units`/`player_colors`/`player_letters`/`logistics_radius`/`logistics_connect_radius`), `to_dict()`.
-- **svg_map.py** — SVG-карта (цвета/символы локаций — из `rules.locations[type].render` на клиенте; серверный рендер — базовый).
+- **svg_map.py** — SVG-карта: цвета/символы локаций, зданий и юнитов берутся из `rules` (`render` из конфига с overrides) — и на сервере, и на клиенте.
 - **resource_panel.py** — панель ресурсов по `player.resources` (динамически).
 - **page.py** — HTML-страница (SVG, панель, кнопки, контекстное меню, JSON view, `/static/client.js`); `_json_for_script` экранирует `</`.
 - **action_menu.py** — запасное меню (не выводится).

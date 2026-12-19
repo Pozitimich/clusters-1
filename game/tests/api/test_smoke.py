@@ -48,3 +48,44 @@ def test_register_login_view_draft(client, basic_config):
 def test_requires_auth(client, basic_config):
     r = client.get(f"/game/{basic_config.session_id}/view")
     assert r.status_code == 401
+def test_move_unit_with_null_route(client, basic_config):
+    r = client.post(
+        "/admin/sessions",
+        json={
+            "session_id": basic_config.session_id,
+            "map_width": basic_config.map_width,
+            "map_height": basic_config.map_height,
+            "target_location_count": basic_config.target_location_count,
+            "location_ratios": basic_config.location_ratios,
+            "min_distance": basic_config.min_distance,
+            "seed": basic_config.seed,
+            "session_turns": basic_config.session_turns,
+        },
+        headers=_admin_headers(),
+    )
+    assert r.status_code == 200
+    r = client.post(
+        "/register",
+        json={"session_id": basic_config.session_id, "login": "alice", "password": "pw"},
+    )
+    assert r.status_code == 200
+    r = client.post(
+        "/auth/login",
+        json={"session_id": basic_config.session_id, "login": "alice", "password": "pw"},
+    )
+    assert r.status_code == 200
+    r = client.post(
+        f"/game/{basic_config.session_id}/draft",
+        json={
+            "actions": [
+                {
+                    "kind": "move_unit",
+                    "unit_id": "nonexistent",
+                    "target_location_id": "nonexistent",
+                    "route": None,
+                }
+            ]
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["ok"] is True

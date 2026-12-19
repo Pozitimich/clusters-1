@@ -5,7 +5,6 @@ import random
 from pathlib import Path
 
 from domain import stats as _stats
-from domain import stats as _stats
 from domain.errors import NoFreeStarAvailable
 from domain.game_rules import GameRules
 from domain.models import (

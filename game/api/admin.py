@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.deps import (
     admin_guard,
@@ -52,6 +54,7 @@ def create_session(
         min_distance=body.min_distance,
         seed=body.seed,
         session_turns=body.session_turns,
+        spawn_mode=body.spawn_mode,
     )
     session = session_service.create_session(cfg)
     return {"ok": True, "session_id": session.id, "status": session.status.value}
@@ -73,16 +76,11 @@ def set_spawn_mode(
     session_service: SessionService = Depends(get_session_service),
     config: AppConfig = Depends(get_config),
 ):
-    from infrastructure.repositories import ConfigRepository
-    from infrastructure.serialization_config import config_to_dict
     session = session_service.load_session(session_id)
     if mode not in ("free", "reserve"):
         raise HTTPException(status_code=400, detail="invalid_mode")
     session.config.spawn_mode = mode
     session_service.save_session(session)
-    ConfigRepository(config.sessions_root / session_id).save_raw(
-        config_to_dict(session.config)
-    )
     return {"ok": True, "spawn_mode": mode}
 
 
@@ -146,11 +144,11 @@ def remove_player(
 
 
 class OverrideIn(BaseModel):
-    scope: str
+    scope: Literal["all_players", "player", "object"]
     target: str | None = None
     kind: str | None = None
     type_name: str | None = None
-    stats: dict = {}
+    stats: dict = Field(default_factory=dict)
 
 
 @router.post("/sessions/{session_id}/overrides")
@@ -163,10 +161,13 @@ def set_override(
     from services.overrides_service import OverridesService
 
     service = OverridesService(session_service, config.sessions_root)
-    data = service.set_override(
-        session_id, body.scope, body.target, body.stats,
-        kind=body.kind, type_name=body.type_name,
-    )
+    try:
+        data = service.set_override(
+            session_id, body.scope, body.target, body.stats,
+            kind=body.kind, type_name=body.type_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "overrides": data}
 
 
@@ -185,7 +186,7 @@ def get_overrides(
 @router.delete("/sessions/{session_id}/overrides")
 def clear_override(
     session_id: str,
-    scope: str,
+    scope: Literal["all_players", "player", "object"],
     target: str | None = None,
     kind: str | None = None,
     type_name: str | None = None,

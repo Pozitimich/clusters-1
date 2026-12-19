@@ -18,6 +18,10 @@ class StatsCache:
     def overrides(self, session_id: str, turn: int) -> dict[str, Any]:
         p = self.sessions_root / session_id / "overrides.json"
         mtime = p.stat().st_mtime if p.exists() else -1.0
+        if session_id in self._turn and self._turn[session_id] != turn:
+            self._cache = {
+                k: v for k, v in self._cache.items() if k[1] != session_id
+            }
         if (
             session_id in self._overrides_cache
             and self._mtime.get(session_id) == mtime

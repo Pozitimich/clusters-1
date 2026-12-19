@@ -79,7 +79,6 @@ class DraftActionIn(BaseModel):
     target_login: str | None = None
     construction_site_id: str | None = None
     route: list[str] | None = None
-    route: list[str] | None = None
 class DraftIn(BaseModel):
     actions: list[DraftActionIn]
 
@@ -125,8 +124,9 @@ def save_draft(
     turn_service = request.app.state.turn_service
     try:
         turn_service.try_auto_turn(session_id)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).exception("auto turn failed: %s", exc)
 
     session_after = session_service.load_session(session_id)
     resources_projection = {}
@@ -170,7 +170,7 @@ def _parse_actions(raw: list[dict]) -> list:
                 MoveUnitAction(
                     unit_id=d["unit_id"],
                     target_location_id=d["target_location_id"],
-                    route=list(d.get("route", [])),
+                    route=list(d.get("route") or []),
                 )
             )
         elif kind == "cancel_construction":

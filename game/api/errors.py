@@ -9,8 +9,11 @@ from domain.errors import (
     NoFreeLetterAvailable,
     NoFreeStarAvailable,
     RegistrationClosed,
+    SessionAlreadyArchived,
     SessionAlreadyStarted,
+    SessionFinished,
     SessionNotFound,
+    SessionNotFinished,
     StorageError,
 )
 from fastapi import Request
@@ -22,6 +25,9 @@ _ERROR_MAP = {
     NoFreeLetterAvailable: (409, "no_free_letter"),
     NoFreeStarAvailable: (409, "no_free_star"),
     SessionAlreadyStarted: (409, "session_already_started"),
+    SessionFinished: (403, "session_finished"),
+    SessionNotFinished: (409, "session_not_finished"),
+    SessionAlreadyArchived: (409, "session_already_archived"),
     InvalidCredentials: (401, "invalid_credentials"),
     SessionNotFound: (404, "session_not_found"),
     InvalidSessionConfig: (400, "invalid_session_config"),

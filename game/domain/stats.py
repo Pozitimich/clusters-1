@@ -109,6 +109,7 @@ def resolve_unit_stats(
     base = unit_stats(type_name)
     for layer in _layers_for("units", type_name, login, object_id, overrides or {}):
         base = deep_merge_stats(base, layer)
+    base.pop("inherit_tags", None)
     return base
 
 
@@ -121,6 +122,7 @@ def resolve_building_stats(
     base = building_stats(type_name)
     for layer in _layers_for("buildings", type_name, login, object_id, overrides or {}):
         base = deep_merge_stats(base, layer)
+    base.pop("inherit_tags", None)
     return base
 
 
@@ -132,6 +134,7 @@ def resolve_location_stats(
     base = location_stats(type_name)
     for layer in _layers_for("locations", type_name, login, None, overrides or {}):
         base = deep_merge_stats(base, layer)
+    base.pop("inherit_tags", None)
     return base
 
 
@@ -143,6 +146,7 @@ def resolve_resource_stats(
     base = resource_stats(name)
     for layer in _layers_for("resources", name, login, None, overrides or {}):
         base = deep_merge_stats(base, layer)
+    base.pop("inherit_tags", None)
     return base
 
 

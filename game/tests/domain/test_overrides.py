@@ -63,3 +63,9 @@ def test_tags_inherit_false_replaces():
     }
     st = _stats.resolve_unit_stats("scout", login="bob", overrides=overrides)
     assert st["tags"] == ["only"]
+def test_inherit_tags_not_in_effective_stats():
+    st = _stats.resolve_unit_stats("scout")
+    assert "inherit_tags" not in st
+    overrides = {"players": {"bob": {"units": {"scout": {"power": 5}}}}}
+    st2 = _stats.resolve_unit_stats("scout", login="bob", overrides=overrides)
+    assert "inherit_tags" not in st2
