@@ -140,7 +140,7 @@ def _has_own_object(login, location_id, buildings, units):
     )
 
 
-def check_build_building(login, action, game_map, buildings, units, overrides=None):
+def check_build_building(login, action, game_map, buildings, units, overrides=None, construction_sites=None):
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
@@ -156,6 +156,16 @@ def check_build_building(login, action, game_map, buildings, units, overrides=No
     ):
         return "building of this type already exists at this location"
 
+    if construction_sites:
+        for cs in construction_sites:
+            if (
+                cs.owner == login
+                and cs.location_id == action.location_id
+                and cs.target_kind == "building"
+                and cs.type_name == action.building_type
+            ):
+                return "building of this type is already under construction"
+
     if _has_foreign_building(login, action.location_id, buildings):
         return "foreign buildings present at this location"
 
@@ -168,6 +178,15 @@ def check_build_building(login, action, game_map, buildings, units, overrides=No
     for nw in st.get("not_with", []):
         if _has_own_type(login, action.location_id, nw, buildings, units, overrides):
             return f"not allowed with {nw} in location"
+        if construction_sites:
+            for cs in construction_sites:
+                if (
+                    cs.owner == login
+                    and cs.location_id == action.location_id
+                    and cs.target_kind == "building"
+                    and cs.type_name == nw
+                ):
+                    return f"not allowed with {nw} (under construction) in location"
 
     own_power, enemy_power = side_power(
         login, action.location_id, buildings, units, overrides
@@ -191,8 +210,6 @@ def check_produce_unit(login, action, game_map, buildings, construction_sites, o
     if busy:
         return "shipyard is busy with unit production"
     return None
-
-
 def build_neighbor_graph(game_map: GameMap, range_override: float | None = None) -> dict[str, list[str]]:
     locs = list(game_map.locations.values())
     if range_override is not None:
@@ -290,10 +307,10 @@ def check_move_unit(
     dist = math.hypot(source.x - target.x, source.y - target.y)
     if dist <= unit_range:
         return None
-    route = _build_route(source.id, target.id, game_map, neighbor_graph, unit_range)
+    route = list(getattr(action, "route", []) or [])
     if not route:
-        return "target is unreachable"
-    return None
+        return "route required for long move"
+    return _route_is_valid(unit, source, target, route, unit_range, game_map)
 def check_cancel_construction(login, action, construction_sites, current_turn):
     site = next(
         (cs for cs in construction_sites if cs.id == action.construction_site_id),
@@ -360,3 +377,18 @@ def check_battle(login, action, game_map, buildings, units, overrides=None):
             return "own power is less than enemy power"
         return None
     return "no enemy objects at this location"
+def _route_is_valid(unit, source_loc, target_loc, route, unit_range, game_map) -> str | None:
+    if not route:
+        return "route is empty"
+    prev = source_loc
+    for loc_id in route:
+        loc = game_map.locations.get(loc_id)
+        if loc is None:
+            return f"route location does not exist: {loc_id}"
+        dist = math.hypot(prev.x - loc.x, prev.y - loc.y)
+        if dist > unit_range:
+            return f"route step exceeds range: {prev.id} -> {loc.id}"
+        prev = loc
+    if route[-1] != target_loc.id:
+        return "route does not end at target location"
+    return None

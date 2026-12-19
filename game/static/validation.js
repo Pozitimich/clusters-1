@@ -174,10 +174,17 @@ export function projection() {
     };
   }
   for (const a of state.draft) {
-    if (a.kind === "build_building" || a.kind === "produce_unit") {
-      const c = a.type_name === "city"
-        ? cityCostWithHub(a.location_id)
-        : costFor(a.type_name);
+    if (a.kind === "build_building") {
+      const c = costForAt(a.type_name, a.location_id);
+      for (const [name, amount] of Object.entries(c)) {
+        if (!resources[name]) {
+          resources[name] = { current: 0, income: 0, spent: 0, expected: 0 };
+        }
+        resources[name].spent += amount;
+        resources[name].expected -= amount;
+      }
+    } else if (a.kind === "produce_unit") {
+      const c = costFor(a.type_name);
       for (const [name, amount] of Object.entries(c)) {
         if (!resources[name]) {
           resources[name] = { current: 0, income: 0, spent: 0, expected: 0 };
@@ -230,39 +237,35 @@ export function canProduceAt(locationId, typeName) {
   return true;
 }
 
-export function buildRoute(sourceId, targetId) {
+export function buildRoute(sourceId, targetId, range) {
+  if (sourceId === targetId) return [];
   const byId = new Map(state.view.locations.map((l) => [l.id, l]));
-  const target = byId.get(targetId);
-  if (!target) return [];
-  const route = [];
-  let currentId = sourceId;
-  let guard = 0;
-  while (currentId !== targetId && guard < 200) {
-    guard += 1;
-    const cur = byId.get(currentId);
-    if (!cur) break;
-    const candidates = state.view.locations.filter((l) => {
-      if (l.id === currentId) return false;
-      const d = Math.hypot(l.x - cur.x, l.y - cur.y);
-      return d <= scoutRange();
-    });
-    if (candidates.length === 0) break;
-    let best = null;
-    let bestDist = Infinity;
-    for (const c of candidates) {
-      const d = Math.hypot(c.x - target.x, c.y - target.y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = c;
+  if (!byId.has(sourceId) || !byId.has(targetId)) return [];
+  const r = (range !== undefined && range !== null) ? range : scoutRange();
+  const graph = neighborGraph(r);
+  const prev = new Map();
+  prev.set(sourceId, null);
+  const queue = [sourceId];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const nxt of graph[cur] || []) {
+      if (prev.has(nxt)) continue;
+      prev.set(nxt, cur);
+      if (nxt === targetId) {
+        const route = [];
+        let node = targetId;
+        while (node !== sourceId && node !== null) {
+          route.push(node);
+          node = prev.get(node);
+        }
+        route.reverse();
+        return route;
       }
+      queue.push(nxt);
     }
-    route.push(best.id);
-    currentId = best.id;
   }
-  if (route.length === 0 || route[route.length - 1] !== targetId) {
-    return [];
-  }
-  return route;
+  return [];
 }
 
 export function canMoveUnit(unitId, targetLocationId) {
@@ -275,12 +278,13 @@ export function canMoveUnit(unitId, targetLocationId) {
   const target = state.view.locations.find((l) => l.id === targetLocationId);
   if (!target) return false;
   if (unitLoc.id === target.id) return false;
+  const st = (rules().units && rules().units[unit.type]) || {};
+  const range = st.range !== undefined ? st.range : scoutRange();
   const dx = unitLoc.x - target.x;
   const dy = unitLoc.y - target.y;
   const dist = Math.hypot(dx, dy);
-  const range = (rules().units && rules().units[unit.type] && rules().units[unit.type].range) || scoutRange();
   if (dist <= range) return true;
-  const route = buildRoute(unitLoc.id, targetLocationId);
+  const route = buildRoute(unitLoc.id, targetLocationId, range);
   return route.length > 0;
 }
 
@@ -346,28 +350,46 @@ export function busyTurnsLeftForBuilding(locationId, typeName) {
   return 0;
 }
 
-export function cityCostWithHub(locationId) {
-  const c = costFor("city");
-  const loc = state.view.locations.find((l) => l.id === locationId);
-  const hasHub =
-    (loc?.buildings || []).some((b) => b.is_mine && b.type === "logistics_hub") ||
-    (loc?.construction_sites || []).some(
-      (s) => s.is_mine && s.target_kind === "building" && s.type_name === "logistics_hub"
-    );
-  if (!hasHub) return c;
-  const hubCost = costFor("logistics_hub");
-  const out = { ...c };
-  for (const [name, amount] of Object.entries(hubCost)) {
-    out[name] = Math.max(0, (out[name] || 0) - amount);
+// Эффективная стоимость с учётом замещения (replaces/replace_cost).
+// Замещение учитывается по готовым зданиям в локации (не по стройкам).
+export function costForAt(typeName, locationId) {
+  const st = (rules().buildings && rules().buildings[typeName]) ||
+             (rules().units && rules().units[typeName]) || {};
+  const replaces = st.replaces || [];
+  if (replaces.length > 0 && locationId) {
+    const loc = state.view.locations.find((l) => l.id === locationId);
+    if (loc && (loc.buildings || []).some((b) => b.is_mine && replaces.includes(b.type))) {
+      if (st.replace_cost) return st.replace_cost;
+    }
   }
-  return out;
+  return st.cost || {};
 }
 
 export function canAffordFor(locationId, typeName) {
-  const c = typeName === "city" ? cityCostWithHub(locationId) : costFor(typeName);
+  const c = costForAt(typeName, locationId);
   const proj = projection();
   for (const [name, amount] of Object.entries(c)) {
     if ((proj[name]?.expected || 0) < amount) return false;
   }
   return true;
+}
+function neighborGraph(range) {
+  const r = (range !== undefined && range !== null) ? range : scoutRange();
+  if (!state._neighborGraphs) state._neighborGraphs = {};
+  if (state._neighborGraphs[r]) return state._neighborGraphs[r];
+  const locs = state.view.locations;
+  const graph = {};
+  for (const l of locs) graph[l.id] = [];
+  for (let i = 0; i < locs.length; i++) {
+    for (let j = i + 1; j < locs.length; j++) {
+      const a = locs[i];
+      const b = locs[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) <= r) {
+        graph[a.id].push(b.id);
+        graph[b.id].push(a.id);
+      }
+    }
+  }
+  state._neighborGraphs[r] = graph;
+  return graph;
 }

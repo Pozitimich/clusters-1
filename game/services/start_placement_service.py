@@ -84,6 +84,7 @@ class StartPlacementService:
             star_type = reserve_star.type
             star = Location(id=f"star_{i:03d}", type=star_type, x=reserve_star.x, y=reserve_star.y)
             game_map.locations[star.id] = star
+            game_map.version += 1
         else:
             star = rng.choice(free_stars)
 

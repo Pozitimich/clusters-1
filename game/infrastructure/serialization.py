@@ -82,6 +82,7 @@ def map_to_dict(m: GameMap) -> dict:
         "height": m.height,
         "locations": {lid: location_to_dict(loc) for lid, loc in m.locations.items()},
         "reserve": [location_to_dict(loc) for loc in m.reserve_locations],
+        "version": m.version,
     }
 def map_from_dict(d: dict) -> GameMap:
     return GameMap(
@@ -94,6 +95,7 @@ def map_from_dict(d: dict) -> GameMap:
         reserve_locations=[
             location_from_dict(ld) for ld in d.get("reserve", [])
         ],
+        version=d.get("version", 1),
     )
 def building_to_dict(b: Building) -> dict:
     return {

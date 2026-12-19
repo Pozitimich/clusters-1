@@ -190,8 +190,6 @@ class TurnService:
             for name, amount in income.items():
                 player.resources[name] = player.resources.get(name, 0) + amount
     def _advance_building_sites(self, state: _State) -> None:
-        from domain.tags import TAG_HUB, TAG_LOGISTICS_CENTER, has_tag
-
         finished: list[str] = []
         for sid, cs in list(state.construction_sites.items()):
             if cs.target_kind != "building":
@@ -209,24 +207,21 @@ class TurnService:
                 location_id=cs.location_id,
             )
             st = _stats.resolve_building_stats(cs.type_name)
-            if has_tag(st, TAG_LOGISTICS_CENTER) and not has_tag(st, TAG_HUB):
+            replaces = st.get("replaces") or []
+            if replaces:
                 for bid, b in list(state.buildings.items()):
-                    if (
-                        b.location_id == cs.location_id
-                        and b.owner == cs.owner
-                    ):
-                        bst = _stats.resolve_building_stats(b.type)
-                        if has_tag(bst, TAG_HUB):
-                            state.buildings.pop(bid, None)
+                    if bid == new_id:
+                        continue
+                    if b.location_id == cs.location_id and b.owner == cs.owner and b.type in replaces:
+                        state.buildings.pop(bid, None)
                 for s_id, s in list(state.construction_sites.items()):
                     if (
                         s.location_id == cs.location_id
                         and s.owner == cs.owner
                         and s.target_kind == "building"
+                        and s.type_name in replaces
                     ):
-                        sst = _stats.resolve_building_stats(s.type_name)
-                        if has_tag(sst, TAG_HUB):
-                            state.construction_sites.pop(s_id, None)
+                        state.construction_sites.pop(s_id, None)
     def _construction_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
@@ -236,12 +231,17 @@ class TurnService:
                         list(state.buildings.values()),
                         list(state.units.values()),
                         overrides,
+                        list(state.construction_sites.values()),
                     )
                     if reason is not None:
                         self._log_rejected(log_repo, session, login, action, reason)
                         continue
                     player = session.players[login]
-                    cost = action_cost(action, overrides)
+                    loc_buildings = [
+                        b for b in state.buildings.values()
+                        if b.location_id == action.location_id and b.owner == login
+                    ]
+                    cost = action_cost(action, overrides, loc_buildings)
                     if any(player.resources.get(n, 0) < amt for n, amt in cost.items()):
                         self._log_rejected(
                             log_repo, session, login, action, "insufficient resources"
@@ -274,9 +274,24 @@ class TurnService:
                         continue
                     cs = state.construction_sites.pop(action.construction_site_id)
                     player = session.players[login]
-                    st = _stats.resolve_building_stats(cs.type_name, login=login, overrides=overrides)
-                    for n, amt in st.get("cost", {}).items():
-                        player.resources[n] = player.resources.get(n, 0) + amt
+                    if cs.target_kind == "building":
+                        loc_buildings = [
+                            b for b in state.buildings.values()
+                            if b.location_id == cs.location_id and b.owner == login
+                        ]
+                        st = _stats.resolve_building_stats(cs.type_name, login=login, overrides=overrides)
+                        replaces = st.get("replaces") or []
+                        cost = st.get("cost", {})
+                        if replaces and any(b.type in replaces for b in loc_buildings):
+                            rc = st.get("replace_cost")
+                            if rc:
+                                cost = rc
+                        for n, amt in cost.items():
+                            player.resources[n] = player.resources.get(n, 0) + amt
+                    else:
+                        st = _stats.resolve_unit_stats(cs.type_name, login=login, overrides=overrides)
+                        for n, amt in st.get("cost", {}).items():
+                            player.resources[n] = player.resources.get(n, 0) + amt
         self._advance_building_sites(state)
     def _unit_production_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
@@ -333,7 +348,6 @@ class TurnService:
             )
     def _movement_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         moved_units: set[str] = set()
-        neighbor_graph = build_neighbor_graph(game_map)
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, MoveUnitAction):
@@ -341,7 +355,7 @@ class TurnService:
                 reason = check_move_unit(
                     login, action, game_map,
                     list(state.units.values()), moved_units,
-                    neighbor_graph=neighbor_graph, overrides=overrides,
+                    overrides=overrides,
                 )
                 if reason is not None:
                     self._log_rejected(log_repo, session, login, action, reason)
@@ -362,10 +376,7 @@ class TurnService:
                         unit.location_id = action.target_location_id
                         unit.route = []
                     else:
-                        unit.route = _build_route(
-                            unit.location_id, action.target_location_id, game_map,
-                            neighbor_graph=neighbor_graph, range_override=unit_range,
-                        )
+                        unit.route = list(action.route)
                 moved_units.add(unit.id)
 
         for unit in state.units.values():
@@ -537,6 +548,7 @@ class TurnService:
                     MoveUnitAction(
                         unit_id=d["unit_id"],
                         target_location_id=d["target_location_id"],
+                        route=list(d.get("route", [])),
                     )
                 )
             elif kind == "cancel_construction":

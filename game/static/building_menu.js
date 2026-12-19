@@ -1,4 +1,5 @@
 import { buildableOn, costFor, logisticsRadius, hasTag } from "./rules.js";
+import { costForAt } from "./validation.js";
 import {
   canBuildAt,
   canProduceAt,
@@ -10,8 +11,7 @@ import {
   activeUnitConstructionSiteAt,
   activeBuildingConstructionSiteAt,
   busyTurnsLeftForUnit,
-  busyTurnsLeftForBuilding,
-  cityCostWithHub,
+  busyTurnsLeftForBuilding
 } from "./validation.js";
 import { addDraftAction, removeDraftAction, state } from "./state.js";
 import { renderAll } from "./map_render.js";
@@ -26,9 +26,7 @@ function positionMenuAtCursor(x, y) {
 }
 
 function costTitle(typeName, locationId) {
-  const c = typeName === "city" && locationId
-    ? cityCostWithHub(locationId)
-    : costFor(typeName);
+  const c = costForAt(typeName, locationId);
   const parts = [];
   for (const [name, amount] of Object.entries(c)) {
     if (amount) parts.push(`${amount} ${name}`);
@@ -75,6 +73,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
   positionMenuAtCursor(clientX, clientY);
 
   for (const t of buildableOn(loc.type)) {
+    if ((loc.buildings || []).some((b) => b.is_mine && b.type === t)) continue;
     const cost = costTitle(t, locationId);
     const isLogistics = hasTag(t, "logistics_center") || t === "city" || t === "logistics_hub";
 

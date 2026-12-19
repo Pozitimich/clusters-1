@@ -69,7 +69,7 @@ def compute_income(
             for name, amount in inc.items():
                 income[name] = income.get(name, 0) + amount
     return income
-def action_cost(action: Action, overrides: dict | None = None) -> dict[str, int]:
+def action_cost(action: Action, overrides: dict | None = None, location_buildings: list[Building] | None = None) -> dict[str, int]:
     if isinstance(action, BuildBuildingAction):
         name = action.building_type
         st = _stats.resolve_building_stats(name, overrides=overrides)
@@ -78,6 +78,13 @@ def action_cost(action: Action, overrides: dict | None = None) -> dict[str, int]
         st = _stats.resolve_unit_stats(name, overrides=overrides)
     else:
         return {}
+    replaces = st.get("replaces") or []
+    if replaces and location_buildings:
+        for b in location_buildings:
+            if b.type in replaces:
+                rc = st.get("replace_cost")
+                if rc:
+                    return dict(rc)
     return dict(st.get("cost", {}))
 def project_resources(
     login: str,
@@ -91,7 +98,13 @@ def project_resources(
     income = compute_income(login, buildings, game_map, units, overrides)
     spent: dict[str, int] = {}
     for action in actions:
-        for name, amount in action_cost(action, overrides).items():
+        loc_buildings = None
+        if isinstance(action, BuildBuildingAction):
+            loc_buildings = [
+                b for b in buildings
+                if b.location_id == action.location_id and b.owner == login
+            ]
+        for name, amount in action_cost(action, overrides, loc_buildings).items():
             spent[name] = spent.get(name, 0) + amount
     return ResourceProjection(
         current=dict(current_resources),

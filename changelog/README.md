@@ -15,3 +15,4 @@
 
 - [2026-12-18 — map & logistics & performance](2026-12-18-map-logistics-performance.md) — перетаскивание/зум карты, логистика (R1/R2, врата), производительность `available_actions`, маршруты юнитов.
 - [2026-12-19 — конфиг, overrides, теги, динамические ресурсы/локации](2026-12-19-config-and-cleanup.md) — движок вокруг конфига: `defaults.json`, overrides, теги, динамические ресурсы и локации, клиент на новой структуре.
+- [2026-12-19 — замещение зданий, маршрут перемещения, версия карты](2026-12-19-replacement-and-route.md) — `replaces`/`replace_cost`, `route` в `move_unit`, `map_version`, кэш графа соседства.

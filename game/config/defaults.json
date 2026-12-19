@@ -45,6 +45,8 @@
   "buildings": {
     "city": {
       "cost": {"metal": 15, "crystals": 5},
+      "replace_cost": {"metal": 12, "crystals": 5},
+      "replaces": ["logistics_hub"],
       "build_turns": 2,
       "power": 3,
       "score_weight": 20,

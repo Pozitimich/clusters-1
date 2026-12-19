@@ -71,3 +71,31 @@ def test_negative_expected_is_invalid():
     act = ProduceUnitAction(location_id="star_001", unit_type="scout")
     proj = project_resources("alice", {"metal": 0, "crystals": 0}, [act], [], m)
     assert not proj.valid
+
+
+def test_replace_cost_when_replaces_present():
+    m = _map()
+    hub = Building(
+        id="b_hub",
+        type="logistics_hub",
+        owner="alice",
+        location_id="star_001",
+    )
+    act = BuildBuildingAction(location_id="star_001", building_type="city")
+    proj = project_resources("alice", {"metal": 20, "crystals": 10}, [act], [hub], m)
+    assert proj.spent.get("metal") == 12
+    assert proj.spent.get("crystals") == 5
+
+
+def test_replace_cost_when_replaces_present():
+    m = _map()
+    hub = Building(
+        id="b_hub",
+        type="logistics_hub",
+        owner="alice",
+        location_id="star_001",
+    )
+    act = BuildBuildingAction(location_id="star_001", building_type="city")
+    proj = project_resources("alice", {"metal": 20, "crystals": 10}, [act], [hub], m)
+    assert proj.spent.get("metal") == 12
+    assert proj.spent.get("crystals") == 5

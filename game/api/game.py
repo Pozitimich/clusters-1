@@ -78,8 +78,8 @@ class DraftActionIn(BaseModel):
     target_location_id: str | None = None
     target_login: str | None = None
     construction_site_id: str | None = None
-
-
+    route: list[str] | None = None
+    route: list[str] | None = None
 class DraftIn(BaseModel):
     actions: list[DraftActionIn]
 
@@ -170,6 +170,7 @@ def _parse_actions(raw: list[dict]) -> list:
                 MoveUnitAction(
                     unit_id=d["unit_id"],
                     target_location_id=d["target_location_id"],
+                    route=list(d.get("route", [])),
                 )
             )
         elif kind == "cancel_construction":

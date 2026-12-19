@@ -39,7 +39,12 @@ function normalizeForServer(a) {
     return { kind: "produce_unit", location_id: a.location_id, unit_type: a.type_name };
   }
   if (a.kind === "move_unit") {
-    return { kind: "move_unit", unit_id: a.unit_id, target_location_id: a.target_location_id };
+    return {
+      kind: "move_unit",
+      unit_id: a.unit_id,
+      target_location_id: a.target_location_id,
+      route: a.route || [],
+    };
   }
   if (a.kind === "cancel_construction") {
     return { kind: "cancel_construction", construction_site_id: a.construction_site_id };

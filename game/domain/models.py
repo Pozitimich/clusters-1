@@ -52,6 +52,7 @@ class GameMap:
     height: float
     locations: dict[str, Location] = field(default_factory=dict)
     reserve_locations: list[Location] = field(default_factory=list)
+    version: int = 1
 
 
 @dataclass
@@ -101,6 +102,7 @@ class MoveUnitAction:
     kind: Literal["move_unit"] = "move_unit"
     unit_id: str = ""
     target_location_id: str = ""
+    route: list[str] = field(default_factory=list)
 
 
 @dataclass

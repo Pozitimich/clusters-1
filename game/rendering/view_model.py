@@ -111,6 +111,7 @@ class GameViewModel:
     map_width: float
     map_height: float
     rules: RulesView
+    map_version: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -145,6 +146,7 @@ class GameViewModel:
             "draft": [d.__dict__ for d in self.draft],
             "map_width": self.map_width,
             "map_height": self.map_height,
+            "map_version": self.map_version,
             "rules": {
                 "locations": self.rules.locations,
                 "resources": self.rules.resources,

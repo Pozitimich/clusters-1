@@ -89,14 +89,15 @@ class OrderValidationService:
             overrides=overrides,
         )
 
-        neighbor_graph = build_neighbor_graph(game_map)
-
         drafts_with_moves: set[str] = set()
         results: list[ActionValidation] = []
         for idx, action in enumerate(actions):
             reason: str | None = None
             if isinstance(action, BuildBuildingAction):
-                reason = check_build_building(login, action, game_map, buildings, units, overrides)
+                reason = check_build_building(
+                    login, action, game_map, buildings, units, overrides,
+                    construction_sites,
+                )
             elif isinstance(action, ProduceUnitAction):
                 reason = check_produce_unit(
                     login, action, game_map, buildings, construction_sites, overrides
@@ -104,7 +105,7 @@ class OrderValidationService:
             elif isinstance(action, MoveUnitAction):
                 reason = check_move_unit(
                     login, action, game_map, units, drafts_with_moves,
-                    neighbor_graph=neighbor_graph, overrides=overrides,
+                    overrides=overrides,
                 )
                 if reason is None:
                     drafts_with_moves.add(action.unit_id)
@@ -127,7 +128,7 @@ class OrderValidationService:
         available = (
             self._build_available_actions(
                 login, game_map, buildings, units, construction_sites,
-                neighbor_graph=neighbor_graph, overrides=overrides,
+                neighbor_graph=None, overrides=overrides,
             )
             if build_available
             else []
@@ -137,7 +138,6 @@ class OrderValidationService:
             action_results=results,
             available_actions=available,
         )
-
     def _build_available_actions(
         self,
         login: str,
@@ -157,7 +157,10 @@ class OrderValidationService:
                 probe = BuildBuildingAction(
                     location_id=loc.id, building_type=bname
                 )
-                if check_build_building(login, probe, game_map, buildings, units, overrides) is None:
+                if check_build_building(
+                    login, probe, game_map, buildings, units, overrides,
+                    construction_sites,
+                ) is None:
                     result.append(
                         ActionDescriptor(
                             kind="build_building",
@@ -182,15 +185,15 @@ class OrderValidationService:
                         )
                     )
 
-        if neighbor_graph is None:
-            neighbor_graph = build_neighbor_graph(game_map)
-
         for unit in units:
             if unit.owner != login:
                 continue
             if unit.location_id not in game_map.locations:
                 continue
-            reachable = build_reachable_from(unit.location_id, neighbor_graph)
+            ust = _stats.resolve_unit_stats(unit.type, login=unit.owner, object_id=unit.id, overrides=overrides)
+            unit_range = ust.get("range", 0)
+            graph = build_neighbor_graph(game_map, unit_range)
+            reachable = build_reachable_from(unit.location_id, graph)
             reachable.discard(unit.location_id)
             for loc_id in sorted(reachable):
                 loc = game_map.locations.get(loc_id)

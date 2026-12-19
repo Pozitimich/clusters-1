@@ -42,6 +42,57 @@ def test_full_turn_income_and_construction(services, basic_config):
     assert snapshot.get("construction_sites") or snapshot.get("units")
 
 
+def test_city_replaces_hub_on_finish(services, basic_config):
+    from infrastructure.repositories import StateRepository
+
+    sessions = services["session"]
+    reg = services["registration"]
+    turn = services["turn"]
+    root = Path(services["session"].sessions_root)
+
+    sessions.create_session(basic_config)
+    reg.register(basic_config.session_id, "alice", "pw")
+    star_id = _find_player_star(root, basic_config.session_id, "alice")
+
+    s = sessions.load_session(basic_config.session_id)
+    s.players["alice"].resources = {"metal": 20, "crystals": 10}
+    sessions.save_session(s)
+
+    snapshot = StateRepository(root / basic_config.session_id).load_snapshot(1) or {}
+    blds = snapshot.setdefault("buildings", {})
+    # убираем стартовый город (иначе хаб с городом нельзя, и город уже есть)
+    for bid in [b for b, d in blds.items() if d.get("type") == "city" and d.get("owner") == "alice"]:
+        blds.pop(bid, None)
+    hub_id = "bld_hub_test"
+    blds[hub_id] = {
+        "id": hub_id,
+        "type": "logistics_hub",
+        "owner": "alice",
+        "location_id": star_id,
+    }
+    StateRepository(root / basic_config.session_id).save_snapshot(1, snapshot)
+
+    OrdersRepository(root / basic_config.session_id).save_draft(
+        1,
+        "alice",
+        [{"kind": "build_building", "location_id": star_id, "building_type": "city"}],
+    )
+
+    sessions.start_game(basic_config.session_id)
+    turn.run_turn(basic_config.session_id)
+
+    snapshot2 = StateRepository(root / basic_config.session_id).load_snapshot(2) or {}
+    blds2 = snapshot2.get("buildings", {})
+    assert any(b.get("type") == "logistics_hub" for b in blds2.values())
+
+    OrdersRepository(root / basic_config.session_id).save_draft(2, "alice", [])
+    turn.run_turn(basic_config.session_id)
+    snapshot3 = StateRepository(root / basic_config.session_id).load_snapshot(3) or {}
+    blds3 = snapshot3.get("buildings", {})
+    assert not any(b.get("type") == "logistics_hub" for b in blds3.values())
+    assert any(b.get("type") == "city" for b in blds3.values())
+
+
 def test_turn_auto_finishes(services):
     sessions = services["session"]
     reg = services["registration"]

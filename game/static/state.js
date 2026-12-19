@@ -9,9 +9,12 @@ export const state = {
   logisticsMode: "off", // "off" | "r1" | "r2"
   mapView: { scale: 1.0, offsetX: 0, offsetY: 0 },
   routeCache: {},
+  _neighborGraphs: {},
+  _mapVersion: null,
 };
 
 export function initState(view) {
+  const mapChanged = state._mapVersion !== view.map_version;
   state.view = view;
   state.draft = view.draft ? [...view.draft] : [];
   state.selection = null;
@@ -19,7 +22,11 @@ export function initState(view) {
   state.hoverMoveTarget = null;
   state.previewLogistics = null;
   state.routeCache = {};
-  state._neighborGraph = null;
+  if (mapChanged) {
+    state._neighborGraph = null;
+    state._neighborGraphs = {};
+    state._mapVersion = view.map_version;
+  }
 }
 
 export function setSelection(sel) { state.selection = sel; }

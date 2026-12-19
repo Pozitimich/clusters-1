@@ -1,5 +1,6 @@
 // static/movement.js
 import { canMoveUnit, buildRoute } from "./validation.js";
+import { rules, scoutRange } from "./rules.js";
 import {
   addDraftAction,
   removeMoveForUnit,
@@ -30,10 +31,23 @@ export function tryMoveTo(targetLocationId) {
   const { unitId, sourceLocationId } = state.pendingMove;
   if (targetLocationId === sourceLocationId) return;
   if (!canMoveUnit(unitId, targetLocationId)) return;
+  const srcLoc = state.view.locations.find((l) => l.id === sourceLocationId);
+  const unit = srcLoc?.units.find((u) => u.id === unitId);
+  const st = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
+  const range = st.range !== undefined ? st.range : scoutRange();
+  const targetLoc = state.view.locations.find((l) => l.id === targetLocationId);
+  let route = [];
+  if (srcLoc && targetLoc) {
+    const dist = Math.hypot(srcLoc.x - targetLoc.x, srcLoc.y - targetLoc.y);
+    if (dist > range) {
+      route = buildRoute(sourceLocationId, targetLocationId, range);
+    }
+  }
   addDraftAction({
     kind: "move_unit",
     unit_id: unitId,
     target_location_id: targetLocationId,
+    route,
   });
   setPendingMove(null);
   setHoverMoveTarget(null);

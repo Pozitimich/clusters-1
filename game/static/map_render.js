@@ -1,6 +1,6 @@
 // static/map_render.js
 import { state } from "./state.js";
-import { scoutRange, logisticsRadius, logisticsConnectRadius, locationRender } from "./rules.js";
+import { rules, scoutRange, logisticsRadius, logisticsConnectRadius, locationRender } from "./rules.js";
 import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -14,11 +14,11 @@ const LOGI_STROKE = 1;
 
 // Стили локаций берутся из rules.locations[type].render
 
-function routeFor(sourceId, targetId) {
+function routeFor(sourceId, targetId, range) {
   if (!state.routeCache) state.routeCache = {};
-  const key = `${sourceId}->${targetId}`;
+  const key = `${sourceId}->${targetId}@${range ?? ""}`;
   if (state.routeCache[key] !== undefined) return state.routeCache[key];
-  const r = buildRoute(sourceId, targetId);
+  const r = buildRoute(sourceId, targetId, range);
   state.routeCache[key] = r;
   return r;
 }
@@ -530,7 +530,9 @@ function clearAndRender() {
     if (!src || !dst) continue;
     const unit = src.units.find((u) => u.id === a.unit_id);
     const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
-    const route = routeFor(src.id, dst.id);
+    const unitSt = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
+    const unitRange = unitSt.range !== undefined ? unitSt.range : scoutRange();
+    const route = routeFor(src.id, dst.id, unitRange);
     if (route.length > 0) {
       const pts = [{ x: from.x, y: from.y }];
       for (const rid of route) {
@@ -562,7 +564,9 @@ function clearAndRender() {
     if (src && dst) {
       const unit = src.units.find((u) => u.id === state.pendingMove.unitId);
       const from = unit ? unitPos(src, unit) : { x: px(src.x), y: px(src.y) };
-      const route = routeFor(src.id, dst.id);
+      const unitSt = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
+      const unitRange = unitSt.range !== undefined ? unitSt.range : scoutRange();
+      const route = routeFor(src.id, dst.id, unitRange);
       if (route.length > 0) {
         const pts = [{ x: from.x, y: from.y }];
         for (const rid of route) {

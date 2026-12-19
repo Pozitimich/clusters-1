@@ -26,7 +26,7 @@ services → infrastructure → domain
 - `locations` — типы локаций (`star`, `asteroid_field`, `crystal_field`, ...): `default_ratio`, `tags`, `render`.
 - `resources` — ресурсы (`metal`, `crystals`, ...): `score_weight`, `render`.
 - `units` — юниты (`scout`, ...): `cost`, `build_turns`, `power`, `range`, `score_weight`, `tags`, `render`.
-- `buildings` — здания (`city`, `shipyard`, `extractor`, `gate`, `logistics_hub`, ...): `cost`, `build_turns`, `power`, `score_weight`, `income`/`income_by_location`, `buildable_on`, `requires`, `not_with`, `tags`, `render`.
+- `buildings` — здания (`city`, `shipyard`, `extractor`, `gate`, `logistics_hub`, ...): `cost`, `replace_cost`/`replaces` (замещение), `build_turns`, `power`, `score_weight`, `income`/`income_by_location`, `buildable_on`, `requires`, `not_with`, `tags`, `render`.
 - `logistics.radius`, `start_loadout.resources`/`buildings`/`units`.
 
 Идентичность (тип) — ключ записи в JSON, не тег. Теги — только поведение: `logistics_center`, `gate`, `income_source`, `extractor`, `can_produce`, `movable`, `can_fight`, `hub`, `star`. Код проверяет теги (`has_tag`), а не конкретные имена типов.
@@ -41,7 +41,8 @@ services → infrastructure → domain
 
 - `Player.resources: dict[str, int]` — ресурсы по именам из `resources`.
 - `Location.type: str` — имя из `locations`; `Building.type: str`, `Unit.type: str` — имена из `buildings`/`units`.
-- `BuildBuildingAction.building_type: str`, `ProduceUnitAction.unit_type: str`.
+- `BuildBuildingAction.building_type: str`, `ProduceUnitAction.unit_type: str`; `MoveUnitAction.route: list[str]` (маршрут для дальнего перемещения).
+- `GameMap.version: int` — версия карты (увеличивается при спавне из резерва; отдаётся в view как `map_version`; клиент сбрасывает кэш графа соседства только при смене версии).
 
 ## Структура
 
@@ -71,8 +72,8 @@ game/
 - **poisson_disk.py** — Poisson disk sampling по Бридсону.
 - **map_generator.py** — генерация карты: валидация (`location_ratios` по `locations` из конфига), точки из `poisson_disk`, отбор `target_location_count`, остаток — в `reserve_locations` (тип с тегом `star`), назначение типов по долям, id `star_001`/`ast_001`/`cry_001` (префикс по типу; для неизвестных — сам тип).
 - **logistics.py** — `logistics_centers(buildings, units, overrides)` (по тегу `logistics_center`), `has_gate_at` (по тегу `gate`), `connected_components`, `location_in_logistics_zone`; связь при `dist ≤ 2R`, `R` — из `logistics.radius`.
-- **resource_ledger.py** — `ResourceProjection` (словари `current`/`income`/`spent`, `expected(name)`, `valid`), `compute_income` (по `income_source`/`extractor` + `income`/`income_by_location`), `action_cost` (словарь ресурсов), `project_resources`.
-- **validation_rules.py** — `ActionValidation`, `side_power`, `power_against`, `owners_on_location`, `check_build_building` (`buildable_on` из статов; `requires`/`not_with` — циклы по типам; сила), `check_produce_unit` (тег `can_produce`), `check_move_unit` (тег `movable` + `range`; BFS-маршрут), `check_cancel_construction`, `check_battle` (тег `can_fight`, выбор цели, ничья без чужих юнитов не бой), `build_neighbor_graph` (с `range_override`), `build_reachable_from`, `_build_route` (BFS).
+- **resource_ledger.py** — `ResourceProjection` (словари `current`/`income`/`spent`, `expected(name)`, `valid`), `compute_income` (по `income_source`/`extractor` + `income`/`income_by_location`), `action_cost(action, overrides, location_buildings)` (словарь ресурсов; учитывает `replaces`/`replace_cost`), `project_resources`.
+- **validation_rules.py** — `ActionValidation`, `side_power`, `power_against`, `owners_on_location`, `check_build_building` (`buildable_on` из статов; `requires`/`not_with` — циклы по типам, `not_with` и со стройками; «здание уже строится»; сила), `check_produce_unit` (тег `can_produce`), `check_move_unit` (тег `movable` + `range`; для дальнего — валидация `route` через `_route_is_valid`, без BFS), `check_cancel_construction`, `check_battle` (тег `can_fight`, выбор цели, ничья без чужих юнитов не бой), `build_neighbor_graph` (с `range_override`), `build_reachable_from`, `_build_route` (BFS) — для `_build_available_actions`.
 - **battle.py** — `BattleResult`, `resolve_battle` (с overrides): победа/поражение/ничья, потери `x = сила_проигравшего // 2`, сортировка юнитов по `score_weight`, переход зданий (включая нейтральные) победителю.
 - **actions.py** — `ActionDescriptor` для меню доступных действий.
 
@@ -93,7 +94,7 @@ game/
 - **start_placement_service.py** — `place_start`: спавн на локации с тегом `star` (свободной или из резерва по `spawn_mode`), стартовый набор (`start_loadout`), сохранение карты и снапшота.
 - **order_validation_service.py** — `validate(session_id, login, actions, build_available=False)`: прогноз ресурсов, проверка действий (с overrides через `StatsCache`), `available_actions` (опционально; стройка/производство/перемещения через BFS/бой).
 - **view_service.py** — `build_view`: `GameViewModel` (локации, здания, юниты, стройки, `rules` — эффективные `locations`/`resources`/`buildings`/`units` для login с overrides, `draft`). Владелец локации — по тегу `can_produce`.
-- **turn_service.py** — `run_turn`/`try_auto_turn`: фазы `income → construction → unit_production → movement → battle → cleanup`; overrides через `StatsCache`; бой, пересчёт владельцев локаций (по `can_produce`), удаление игроков без `can_produce`, удаление хаба (тег `hub`) при достройке `logistics_center` (не `hub`); блокировка `exclusive_lock`.
+- **turn_service.py** — `run_turn`/`try_auto_turn`: фазы `income → construction → unit_production → movement → battle → cleanup`; overrides через `StatsCache`; стройка — с `replaces`/`replace_cost` (удаление замещаемых при достройке); перемещение — по `route` (короткое — сразу, дальнее — по `action.route`); бой, пересчёт владельцев локаций (по `can_produce`), удаление игроков без `can_produce`; блокировка `exclusive_lock`.
 - **scoring_service.py** — очки: сумма `score_weight` по объектам (готовым и строящимся) + ресурсы по `resource_score_weight` (с overrides); `details` — динамический.
 - **finish_game_service.py**, **archive_service.py**, **player_removal_service.py** (удаление игрока; владелец локации — по `can_produce`), **overrides_service.py**, **stats_cache.py**.
 
@@ -127,8 +128,8 @@ game/
 - **state.js** — состояние клиента (`view`, `draft`, `pendingMove`, `logisticsMode`, `mapView`, `_neighborGraph`, ...).
 - **api_client.js** — `fetchView`, `saveDraft`.
 - **rules.js** — `rules()`, `costFor`, `buildTurnsFor`, `buildableOn`, `scoutRange`, `unitPower`, `buildingPower`, `tagsFor`, `hasTag`, `locationRender`, `resourceRender`, `logisticsRadius`, `logisticsConnectRadius`, `colorForLetter`.
-- **validation.js** — проверки по тегам/полям (`canBuildAt` — `buildable_on` + `requires`/`not_with` + сила; `canProduceAt` — `can_produce`; `canBattleAgainst` — `can_fight`; `canMoveUnit` — `movable` + `range`; `projection()` — по `player.resources`; `cityCostWithHub` — по `costFor("logistics_hub")`), `buildRoute` (BFS по графу соседства).
-- **map_render.js** — SVG: локации (цвет/символ — `locationRender`), здания/юниты, стройки, черновики, маршруты, логистика (R1/R2, врата, три режима, превью), радиус перемещения, hover-путь; экспорт `SCALE`; события `map-rendered`/`draft-updated`.
+- **validation.js** — проверки по тегам/полям (`canBuildAt` — `buildable_on` + `requires`/`not_with` + сила; `canProduceAt` — `can_produce`; `canBattleAgainst` — `can_fight`; `canMoveUnit` — `movable` + `range`; `projection()` — по `player.resources`; `costForAt` — эффективная стоимость с `replaces`/`replace_cost`), `buildRoute` (BFS по графу соседства, `neighborGraph` с кэшем по range).
+- **map_render.js** — SVG: локации (цвет/символ — `locationRender`), здания/юниты, стройки, черновики, маршруты (`routeFor(src, dst, range)` — BFS), логистика (R1/R2, врата, три режима, превью), радиус перемещения, hover-путь; экспорт `SCALE`; события `map-rendered`/`draft-updated`.
 - **map_view.js** — зум (колесо, относительно курсора) и панорамирование (в единицах viewBox); границы по контенту с `MARGIN`; динамический `MIN_SCALE`.
 - **interaction.js**, **building_menu.js** (`costTitle` по словарю `cost`; `hasShipyard` — по тегу `can_produce`; `isLogistics` — по `logistics_center`), **movement.js**, **resource_panel.js** (по `projection()`), **save_turn.js** (условный `fetchView`), **logistics_view.js** (три режима).
 
@@ -147,7 +148,7 @@ sessions/{session_id}/
   session.json
   config.json               # SessionConfig (location_ratios, spawn_mode, ...)
   players.json              # Player.resources
-  map.json                  # Location(type=...), reserve
+  map.json                  # Location(type=...), reserve, version
   overrides.json            # all_players / players / objects
   state/turn_NNN.json       # Building(type=...), Unit(type=...), ConstructionSite
   orders/turn_NNN/player_X.json

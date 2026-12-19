@@ -111,6 +111,7 @@ class ViewService:
             map_width=game_map.width,
             map_height=game_map.height,
             rules=rules,
+            map_version=game_map.version,
         )
     def _build_locations(
         self, session, login, game_map, buildings, units, construction_sites, overrides=None
@@ -284,6 +285,7 @@ class ViewService:
                     MoveUnitAction(
                         unit_id=d["unit_id"],
                         target_location_id=d["target_location_id"],
+                        route=list(d.get("route", [])),
                     )
                 )
             elif kind == "cancel_construction":
