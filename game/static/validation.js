@@ -2,6 +2,7 @@ import {
   rules,
   costFor,
   buildableOn,
+  buildOptions,
   defaultUnitRange,
   unitPower,
   buildingPower,
@@ -185,7 +186,7 @@ export function projection() {
   };
   for (const a of state.draft) {
     if (a.kind === "build_building") {
-      apply(costForAt(a.type_name, a.location_id), 1);
+      apply(costForAt(a.type_name, a.location_id, a.option_index ?? null), 1);
     } else if (a.kind === "produce_unit") {
       apply(costFor(a.type_name), 1);
     } else if (a.kind === "cancel_construction") {
@@ -212,7 +213,6 @@ export function canAfford(typeName) {
 }
 
 export function hasBuilderAt(locationId, minLevel) {
-  if (!minLevel) return true;
   const loc = state.view.locations.find((l) => l.id === locationId);
   if (!loc) return false;
   for (const u of loc.units) {
@@ -226,30 +226,29 @@ export function hasBuilderAt(locationId, minLevel) {
 export function canBuildAt(locationId, typeName) {
   const loc = state.view.locations.find((l) => l.id === locationId);
   if (!loc) return false;
-  if (!buildableOn(loc.type).includes(typeName)) return false;
   if (hasOwnBuildingOfType(locationId, typeName)) return false;
   if (draftHasBuildingAt(locationId, typeName)) return false;
   if ((loc.construction_sites || []).some(
     (c) => c.is_mine && c.target_kind === "building" && c.type_name === typeName
   )) return false;
   if (hasForeignBuilding(locationId)) return false;
-  if (hasTag(typeName, "logistics_zone_build")) {
-    if (!loc.logistics_in_zone) return false;
-  } else if (!hasOwnObject(locationId)) return false;
 
-  const st = (rules().buildings && rules().buildings[typeName]) || {};
-  if (!hasBuilderAt(locationId, st.min_builder_level || 0)) return false;
-  for (const req of expandNames(st.requires || [])) {
-    if (!hasOwnType(locationId, req)) return false;
-  }
-  for (const nw of expandNames(st.not_with || [])) {
-    if (hasOwnType(locationId, nw)) return false;
-    if (draftHasBuildingAt(locationId, nw)) return false;
-  }
+  const options = selectBuildOptions(typeName, locationId);
+  if (options.length === 0) return false;
 
   const { own, enemy } = sidePower(locationId);
   if (own < enemy) return false;
-  if (!canAffordFor(locationId, typeName)) return false;
+  for (const m of options) {
+    if (canAffordCost(m.option.cost || {})) return true;
+  }
+  return false;
+}
+
+export function canAffordCost(c) {
+  const proj = projection();
+  for (const [name, amount] of Object.entries(c)) {
+    if ((proj[name]?.expected || 0) < amount) return false;
+  }
   return true;
 }
 
@@ -386,32 +385,93 @@ export function busyTurnsLeftForBuilding(locationId, typeName) {
 
 // Эффективная стоимость с учётом замещения (replaces/replace_cost).
 // Замещение учитывается по готовым зданиям в локации (не по стройкам).
-export function costForAt(typeName, locationId) {
-  const st = (rules().buildings && rules().buildings[typeName]) ||
-             (rules().units && rules().units[typeName]) || {};
-  const replaces = expandNames(st.replaces || []);
-  if (replaces.length > 0 && locationId) {
-    const loc = state.view.locations.find((l) => l.id === locationId);
-    if (
-      loc &&
-      (
-        (loc.buildings || []).some((b) => b.is_mine && replaces.includes(b.type)) ||
-        (loc.units || []).some((u) => u.is_mine && replaces.includes(u.type))
-      )
-    ) {
-      if (st.replace_cost) return st.replace_cost;
-    }
-  }
-  return st.cost || {};
-}
+const LOGISTICS_ZONE_REQ = "logistics_zone";
 
-export function canAffordFor(locationId, typeName) {
-  const c = costForAt(typeName, locationId);
-  const proj = projection();
-  for (const [name, amount] of Object.entries(c)) {
-    if ((proj[name]?.expected || 0) < amount) return false;
+function optionBaseMatches(locationId, option) {
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  if (!loc) return false;
+  if (!expandNames(option.buildable_on || []).includes(loc.type)) return false;
+  for (const req of expandNames(option.requires || [])) {
+    if (req === LOGISTICS_ZONE_REQ) {
+      if (!loc.logistics_in_zone) return false;
+      continue;
+    }
+    if (!hasOwnType(locationId, req)) return false;
+  }
+  for (const nw of expandNames(option.not_with || [])) {
+    if (hasOwnType(locationId, nw)) return false;
+    if (draftHasBuildingAt(locationId, nw)) return false;
   }
   return true;
+}
+
+function optionBlockReason(locationId, option) {
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  if (option.require_own_object !== false && !hasOwnObject(locationId)) {
+    return "no own object";
+  }
+  if (option.min_builder_level !== undefined && option.min_builder_level !== null) {
+    const minLevel = option.min_builder_level || 0;
+    if (!hasBuilderAt(locationId, minLevel)) {
+      return `builder lvl ${minLevel} required`;
+    }
+  }
+  const replace = expandNames(option.replace || []);
+  if (replace.length > 0) {
+    const hasTarget =
+      (loc.buildings || []).some((b) => b.is_mine && replace.includes(b.type)) ||
+      (loc.units || []).some((u) => u.is_mine && replace.includes(u.type));
+    if (!hasTarget) return "replace target required";
+  }
+  return null;
+}
+
+export function candidateBuildOptions(typeName, locationId) {
+  const opts = buildOptions(typeName);
+  const base = [];
+  for (let i = 0; i < opts.length; i++) {
+    if (optionBaseMatches(locationId, opts[i])) {
+      base.push({ index: i, option: opts[i] });
+    }
+  }
+  if (base.length === 0) return [];
+  const maxPriority = Math.max(...base.map((m) => m.option.priority || 0));
+  const top = base.filter((m) => (m.option.priority || 0) === maxPriority);
+  const seenCost = new Set();
+  const result = [];
+  for (const m of top) {
+    const key = JSON.stringify(m.option.cost || {});
+    if (seenCost.has(key)) continue;
+    seenCost.add(key);
+    result.push({ ...m, reason: optionBlockReason(locationId, m.option) });
+  }
+  return result;
+}
+
+export function selectBuildOptions(typeName, locationId) {
+  return candidateBuildOptions(typeName, locationId)
+    .filter((m) => m.reason === null)
+    .map(({ index, option }) => ({ index, option }));
+}
+
+export function costForAt(typeName, locationId, optionIndex = null) {
+  const opts = buildOptions(typeName);
+  if (opts.length === 0) {
+    const st = (rules().buildings && rules().buildings[typeName]) ||
+               (rules().units && rules().units[typeName]) || {};
+    return st.cost || {};
+  }
+  if (optionIndex !== null && optionIndex >= 0 && optionIndex < opts.length) {
+    return opts[optionIndex].cost || {};
+  }
+  const selected = selectBuildOptions(typeName, locationId);
+  if (selected.length > 0) return selected[0].option.cost || {};
+  return opts[0].cost || {};
+}
+
+export function canAffordFor(locationId, typeName, optionIndex = null) {
+  const c = costForAt(typeName, locationId, optionIndex);
+  return canAffordCost(c);
 }
 function neighborGraph(range) {
   const r = (range !== undefined && range !== null) ? range : defaultUnitRange();

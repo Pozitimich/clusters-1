@@ -237,18 +237,15 @@ def test_min_builder_level_blocks_step():
         )
         sessions.save_session(session)
         turn = TurnService(sessions, root)
-        loc = Location(id="star_001", type="star", x=0, y=0, owner="alice")
         state = _State(buildings={}, units={}, construction_sites={
             "cs_001": ConstructionSite(
                 id="cs_001", owner="alice", target_kind="building",
                 type_name="city", location_id="star_001",
                 turns_left=2, started_turn=1,
+                min_builder_level=2,
             )
         })
-        overrides = {
-            "all_players": {"buildings": {"city": {"min_builder_level": 2}}}
-        }
-        turn._advance_building_sites(session, state, overrides=overrides)
+        turn._advance_building_sites(session, state, overrides={})
         assert state.construction_sites["cs_001"].turns_left == 2
 def test_demolish_refund_on_replacement():
     from domain.models import Building, ConstructionSite, Location, Player, Unit
@@ -285,6 +282,8 @@ def test_demolish_refund_on_replacement():
                     id="cs_001", owner="alice", target_kind="building",
                     type_name="city", location_id="star_001",
                     turns_left=1, started_turn=1,
+                    replace_types=["logistics_hub"],
+                    min_builder_level=2,
                 )
             },
         )
@@ -364,6 +363,7 @@ def test_worker_can_advance_city_scout_cannot():
                     id="cs_001", owner="alice", target_kind="building",
                     type_name="city", location_id="star_001",
                     turns_left=2, started_turn=1,
+                    min_builder_level=2,
                 )
             })
             turn._advance_building_sites(session, state, overrides={})
@@ -373,3 +373,34 @@ def test_worker_can_advance_city_scout_cannot():
     worker = {"u_worker": Unit(id="u_worker", type="worker", owner="alice", location_id="star_001")}
     assert _run(scout) == 2
     assert _run({**scout, **worker}) == 1
+def test_build_option_logistics_zone_priority():
+    from domain.models import BuildBuildingAction, Building, Location
+    from domain.validation_rules import select_build_option
+    star = Location(id="star_001", type="star", x=0, y=0, owner="alice")
+    ast = Location(id="ast_001", type="asteroid_field", x=1, y=0)
+    m = GameMap(width=10, height=10, locations={"star_001": star, "ast_001": ast})
+    city = Building(id="b_city", type="city", owner="alice", location_id="star_001")
+    gate = Building(id="b_gate", type="gate", owner="alice", location_id="star_001")
+    idx0 = select_build_option(
+        "alice", "logistics_hub", "ast_001", m, [city, gate], [], overrides={},
+        option_index=0,
+    )
+    idx1 = select_build_option(
+        "alice", "logistics_hub", "ast_001", m, [city, gate], [], overrides={},
+        option_index=1,
+    )
+    assert idx0 is None
+    assert idx1 == 1
+def test_city_option_requires_replace_when_hub_present():
+    from domain.models import BuildBuildingAction, Building, Location, Unit
+    from domain.validation_rules import select_build_option, check_build_building
+    star = Location(id="star_001", type="star", x=0, y=0, owner="alice")
+    m = GameMap(width=10, height=10, locations={"star_001": star})
+    hub = Building(id="b_hub", type="logistics_hub", owner="alice", location_id="star_001")
+    worker = Unit(id="u_worker", type="worker", owner="alice", location_id="star_001")
+    idx = select_build_option(
+        "alice", "city", "star_001", m, [hub], [worker], overrides={},
+    )
+    assert idx == 1
+    act = BuildBuildingAction(location_id="star_001", building_type="city")
+    assert check_build_building("alice", act, m, [hub], [worker]) is None

@@ -6,6 +6,10 @@ import { renderAll } from "./map_render.js";
 export function bindSaveTurn() {
   const btn = document.getElementById("save-turn");
   if (!btn) return;
+  if (state.isHistory) {
+    btn.disabled = true;
+    btn.style.display = "none";
+  }
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     try {
@@ -33,7 +37,11 @@ export function bindSaveTurn() {
 
 function normalizeForServer(a) {
   if (a.kind === "build_building") {
-    return { kind: "build_building", location_id: a.location_id, building_type: a.type_name };
+    const out = { kind: "build_building", location_id: a.location_id, building_type: a.type_name };
+    if (a.option_index !== undefined && a.option_index !== null) {
+      out.option_index = a.option_index;
+    }
+    return out;
   }
   if (a.kind === "produce_unit") {
     return { kind: "produce_unit", location_id: a.location_id, unit_type: a.type_name };

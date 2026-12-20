@@ -1,4 +1,4 @@
-import { buildableOn, costFor, logisticsRadius, hasTag, rules } from "./rules.js";
+import { buildableOn, costFor, logisticsRadius, hasTag, rules, buildOptions } from "./rules.js";
 import { costForAt } from "./validation.js";
 import {
   canBuildAt,
@@ -11,7 +11,10 @@ import {
   activeUnitConstructionSiteAt,
   activeBuildingConstructionSiteAt,
   busyTurnsLeftForUnit,
-  busyTurnsLeftForBuilding
+  busyTurnsLeftForBuilding,
+  selectBuildOptions,
+  candidateBuildOptions,
+  canAffordCost
 } from "./validation.js";
 import { addDraftAction, removeDraftAction, state } from "./state.js";
 import { renderAll } from "./map_render.js";
@@ -72,24 +75,9 @@ export function openBuildingMenu(locationId, clientX, clientY) {
   menu.style.display = "block";
   positionMenuAtCursor(clientX, clientY);
 
-  for (const t of buildableOn(loc.type)) {
-    if ((loc.buildings || []).some((b) => b.is_mine && b.type === t)) continue;
-    const cost = costTitle(t, locationId);
+  const allBuildingTypes = new Set(Object.keys(rules().buildings || {}));
+  for (const t of allBuildingTypes) {
     const isLogistics = hasTag(t, "logistics_center");
-
-    if (canBuildAt(locationId, t)) {
-      addMenuItem(menu, `Build ${t}`, {
-        hover: cost,
-        onHover: isLogistics ? () => previewLogistics(locationId) : null,
-        onLeave: isLogistics ? clearPreview : null,
-        onClick: () => {
-          addDraftAction({ kind: "build_building", location_id: locationId, type_name: t });
-          closeContextMenu();
-          renderAll();
-        },
-      });
-      continue;
-    }
 
     const draftBuild = activeDraftBuildingAt(locationId, t);
     if (draftBuild) {
@@ -120,16 +108,41 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       continue;
     }
 
-    let reason = "Unavailable";
-    if (site && !site.cancellable) {
-      reason = `Building in progress (${site.turns_left} turns)`;
+    if ((loc.buildings || []).some((b) => b.is_mine && b.type === t)) continue;
+    if (site) continue;
+
+    const options = candidateBuildOptions(t, locationId);
+    if (options.length === 0) continue;
+
+    for (const m of options) {
+      const cost = costTitleFor(t, m.option);
+      const affordable = canAffordCost(m.option.cost || {});
+      if (m.reason === null && affordable) {
+        addMenuItem(menu, `Build ${t}`, {
+          hover: cost,
+          onHover: isLogistics ? () => previewLogistics(locationId) : null,
+          onLeave: isLogistics ? clearPreview : null,
+          onClick: () => {
+            addDraftAction({
+              kind: "build_building",
+              location_id: locationId,
+              type_name: t,
+              option_index: m.index,
+            });
+            closeContextMenu();
+            renderAll();
+          },
+        });
+      } else {
+        const reason = m.reason || "insufficient resources";
+        addMenuItem(menu, `Build ${t}`, {
+          disabled: true,
+          hover: `${cost} — ${reason}`,
+          onHover: isLogistics ? () => previewLogistics(locationId) : null,
+          onLeave: isLogistics ? clearPreview : null,
+        });
+      }
     }
-    addMenuItem(menu, `Build ${t}`, {
-      disabled: true,
-      hover: `${cost} — ${reason}`,
-      onHover: isLogistics ? () => previewLogistics(locationId) : null,
-      onLeave: isLogistics ? clearPreview : null,
-    });
   }
 
   const hasShipyard = loc.buildings.some((b) => b.is_mine && hasTag(b.type, "can_produce"));
@@ -186,25 +199,49 @@ export function openBuildingMenu(locationId, clientX, clientY) {
     }
   }
 
+  const isDemolishInDraft = (id) =>
+    state.draft.some((a) => a.kind === "demolish" && a.target_id === id);
   for (const b of loc.buildings.filter((b) => b.is_mine)) {
-    addMenuItem(menu, `Demolish ${b.type}`, {
-      hover: refundTitle(b.type),
-      onClick: () => {
-        addDraftAction({ kind: "demolish", target_kind: "building", target_id: b.id });
-        closeContextMenu();
-        renderAll();
-      },
-    });
+    if (isDemolishInDraft(b.id)) {
+      addMenuItem(menu, `Cancel demolish ${b.type}`, {
+        hover: refundTitle(b.type),
+        onClick: () => {
+          removeDraftAction((a) => a.kind === "demolish" && a.target_id === b.id);
+          closeContextMenu();
+          renderAll();
+        },
+      });
+    } else {
+      addMenuItem(menu, `Demolish ${b.type}`, {
+        hover: refundTitle(b.type),
+        onClick: () => {
+          addDraftAction({ kind: "demolish", target_kind: "building", target_id: b.id });
+          closeContextMenu();
+          renderAll();
+        },
+      });
+    }
   }
   for (const u of loc.units.filter((u) => u.is_mine)) {
-    addMenuItem(menu, `Demolish ${u.type}`, {
-      hover: refundTitle(u.type),
-      onClick: () => {
-        addDraftAction({ kind: "demolish", target_kind: "unit", target_id: u.id });
-        closeContextMenu();
-        renderAll();
-      },
-    });
+    if (isDemolishInDraft(u.id)) {
+      addMenuItem(menu, `Cancel demolish ${u.type}`, {
+        hover: refundTitle(u.type),
+        onClick: () => {
+          removeDraftAction((a) => a.kind === "demolish" && a.target_id === u.id);
+          closeContextMenu();
+          renderAll();
+        },
+      });
+    } else {
+      addMenuItem(menu, `Demolish ${u.type}`, {
+        hover: refundTitle(u.type),
+        onClick: () => {
+          addDraftAction({ kind: "demolish", target_kind: "unit", target_id: u.id });
+          closeContextMenu();
+          renderAll();
+        },
+      });
+    }
   }
 
   const enemies = enemyOwnersAt(locationId);
@@ -337,4 +374,20 @@ function refundTitle(typeName) {
     if (amount) parts.push(`${amount} ${name}`);
   }
   return parts.join(" | ") || "0";
+}
+function costTitleFor(typeName, option) {
+  const parts = [];
+  for (const [name, amount] of Object.entries(option.cost || {})) {
+    if (amount) parts.push(`${amount} ${name}`);
+  }
+  const conds = [];
+  if (option.min_builder_level !== undefined && option.min_builder_level !== null) {
+    conds.push(`builder lvl ${option.min_builder_level || 0}`);
+  }
+  const reqs = option.requires || [];
+  if (reqs.includes("logistics_zone")) conds.push("in logistics zone");
+  const rep = option.replace || [];
+  if (rep.length > 0) conds.push(`replaces ${rep.join(", ")}`);
+  const base = parts.join(" | ");
+  return conds.length > 0 ? `${base} (${conds.join("; ")})` : base;
 }

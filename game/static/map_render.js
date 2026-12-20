@@ -315,6 +315,29 @@ function clearAndRender() {
 
   drawLogisticsContours(root);
 
+  for (const mv of state.view.moves || []) {
+    const from = state.view.locations.find((l) => l.id === mv.from_location_id);
+    const to = state.view.locations.find((l) => l.id === mv.to_location_id);
+    if (!from || !to) continue;
+    const fromPos = mv.from_index >= 0
+      ? unitPosByIndex(from, mv.from_index)
+      : { x: px(from.x), y: px(from.y) };
+    const toPos = mv.to_index >= 0
+      ? unitPosByIndex(to, mv.to_index)
+      : { x: px(to.x), y: px(to.y) };
+    const line = document.createElementNS(SVG_NS, "line");
+    line.setAttribute("class", "move-trajectory");
+    line.setAttribute("x1", fromPos.x);
+    line.setAttribute("y1", fromPos.y);
+    line.setAttribute("x2", toPos.x);
+    line.setAttribute("y2", toPos.y);
+    line.setAttribute("stroke", mv.owner_color || "#888");
+    line.setAttribute("stroke-width", mv.is_mine ? "1" : "2");
+    line.setAttribute("stroke-dasharray", mv.is_mine ? "2 4" : "5 3");
+    line.setAttribute("stroke-opacity", mv.is_mine ? "0.5" : "0.9");
+    root.appendChild(line);
+  }
+
   for (const loc of state.view.locations) {
     const cx = px(loc.x);
     const cy = px(loc.y);
@@ -349,11 +372,23 @@ function clearAndRender() {
       ol.setAttribute("y", cy - ICON_R - 4);
       ol.setAttribute("text-anchor", "middle");
       ol.setAttribute("font-size", "12");
-      ol.setAttribute("fill", loc.owner_color);
+      ol.setAttribute("fill", loc.gate_color || loc.owner_color || "#888");
       ol.textContent = loc.owner_letter;
       g.appendChild(ol);
     }
 
+    const demolishIds = new Set(
+      state.draft.filter((a) => a.kind === "demolish").map((a) => a.target_id)
+    );
+    const replaceTypesHere = new Set();
+    for (const a of state.draft) {
+      if (a.kind !== "build_building" || a.location_id !== loc.id) continue;
+      const opts = ((rules().buildings || {})[a.type_name] || {}).build_options || [];
+      let opt = null;
+      if (a.option_index !== undefined && a.option_index !== null) opt = opts[a.option_index];
+      else opt = opts.find((o) => (o.replace || []).length > 0);
+      if (opt) for (const rt of opt.replace || []) replaceTypesHere.add(rt);
+    }
     loc.buildings.forEach((b, i) => {
       const bx = cx - 18 + (i % 3) * BUILDING_SLOT;
       const by = cy - 18 - Math.floor(i / 3) * BUILDING_SLOT;
@@ -367,15 +402,26 @@ function clearAndRender() {
       rect.setAttribute("fill", bcolor);
       rect.setAttribute("fill-opacity", b.is_mine ? "1" : "0.55");
       g.appendChild(rect);
-      if (!b.is_mine) {
-        const t = document.createElementNS(SVG_NS, "text");
-        t.setAttribute("x", bx);
-        t.setAttribute("y", by - 2);
-        t.setAttribute("font-size", "8");
-        t.setAttribute("fill", b.owner_color);
-        t.textContent = b.owner_letter;
-        g.appendChild(t);
+      const willDemolish = b.is_mine && demolishIds.has(b.id);
+      const willReplace = b.is_mine && replaceTypesHere.has(b.type);
+      if (willDemolish || willReplace) {
+        const cxp = bx + 3.5;
+        const cyp = by + 3.5;
+        const dash = willDemolish ? null : "2 2";
+        for (const [dx1, dy1, dx2, dy2] of [[-5, -5, 5, 5], [-5, 5, 5, -5]]) {
+          const ln = document.createElementNS(SVG_NS, "line");
+          ln.setAttribute("x1", cxp + dx1);
+          ln.setAttribute("y1", cyp + dy1);
+          ln.setAttribute("x2", cxp + dx2);
+          ln.setAttribute("y2", cyp + dy2);
+          ln.setAttribute("stroke", willDemolish ? "#ff0000" : "#ff8800");
+          ln.setAttribute("stroke-width", "2");
+          if (dash) ln.setAttribute("stroke-dasharray", dash);
+          if (willDemolish) ln.setAttribute("data-cancel-demolish", b.id);
+          g.appendChild(ln);
+        }
       }
+
     });
 
     const units = sortedUnits(loc);
@@ -390,6 +436,20 @@ function clearAndRender() {
       c.setAttribute("fill", ucolor);
       c.setAttribute("fill-opacity", u.is_mine ? "1" : "0.55");
       g.appendChild(c);
+      const willDemolishU = u.is_mine && demolishIds.has(u.id);
+      if (willDemolishU) {
+        for (const [dx1, dy1, dx2, dy2] of [[-5, -5, 5, 5], [-5, 5, 5, -5]]) {
+          const ln = document.createElementNS(SVG_NS, "line");
+          ln.setAttribute("x1", pos.x + dx1);
+          ln.setAttribute("y1", pos.y + dy1);
+          ln.setAttribute("x2", pos.x + dx2);
+          ln.setAttribute("y2", pos.y + dy2);
+          ln.setAttribute("stroke", "#ff0000");
+          ln.setAttribute("stroke-width", "2");
+          ln.setAttribute("data-cancel-demolish", u.id);
+          g.appendChild(ln);
+        }
+      }
       if (!u.is_mine) {
         const t = document.createElementNS(SVG_NS, "text");
         t.setAttribute("x", pos.x);
@@ -518,11 +578,14 @@ function clearAndRender() {
       (l) => l.id === state.pendingMove.sourceLocationId
     );
     if (src) {
+      const unit = src.units.find((u) => u.id === state.pendingMove.unitId);
+      const unitSt = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
+      const unitRange = unitSt.range !== undefined ? unitSt.range : defaultUnitRange();
       const c = document.createElementNS(SVG_NS, "circle");
       c.setAttribute("class", "move-radius");
       c.setAttribute("cx", px(src.x));
       c.setAttribute("cy", px(src.y));
-      c.setAttribute("r", String(defaultUnitRange() * SCALE));
+      c.setAttribute("r", String(unitRange * SCALE));
       c.setAttribute("fill", "none");
       c.setAttribute("stroke", "#1e90ff");
       c.setAttribute("stroke-width", "1");

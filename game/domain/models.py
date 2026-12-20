@@ -81,6 +81,8 @@ class ConstructionSite:
     location_id: str
     turns_left: int
     started_turn: int
+    replace_types: list[str] = field(default_factory=list)
+    min_builder_level: int = 0
 
 
 @dataclass
@@ -88,6 +90,7 @@ class BuildBuildingAction:
     kind: Literal["build_building"] = "build_building"
     location_id: str = ""
     building_type: str = ""
+    option_index: int | None = None
 
 
 @dataclass
@@ -147,6 +150,17 @@ class OrderDraft:
 class TurnSnapshot:
     turn: int
     state: dict
+
+
+@dataclass
+class MoveRecord:
+    unit_id: str
+    owner: str
+    from_location_id: str
+    to_location_id: str
+    route: list[str] = field(default_factory=list)
+    from_index: int = -1
+    to_index: int = -1
 
 
 @dataclass

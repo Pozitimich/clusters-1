@@ -59,14 +59,16 @@ def game_page(
 @router.get("/{session_id}/view")
 def game_view(
     session_id: str,
+    turn: int | None = None,
     ctx: AuthContext = Depends(auth_ctx),
     session_service: SessionService = Depends(get_session_service),
     view_service: ViewService = Depends(get_view_service),
 ):
     if ctx.session_id != session_id:
         raise HTTPException(status_code=403, detail="forbidden")
-    _ensure_playable(session_id, session_service)
-    view = view_service.build_view(session_id, ctx.login)
+    if turn is None:
+        _ensure_playable(session_id, session_service)
+    view = view_service.build_view(session_id, ctx.login, turn=turn)
     return view.to_dict()
 
 
@@ -79,6 +81,7 @@ class DraftActionIn(BaseModel):
     target_location_id: str | None = None
     target_login: str | None = None
     construction_site_id: str | None = None
+    option_index: int | None = None
     target_kind: str | None = None
     target_id: str | None = None
     route: list[str] | None = None
@@ -159,6 +162,7 @@ def _parse_actions(raw: list[dict]) -> list:
                 BuildBuildingAction(
                     location_id=d["location_id"],
                     building_type=d["building_type"],
+                    option_index=d.get("option_index"),
                 )
             )
         elif kind == "produce_unit":

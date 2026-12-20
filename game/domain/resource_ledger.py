@@ -69,26 +69,28 @@ def compute_income(
             for name, amount in inc.items():
                 income[name] = income.get(name, 0) + amount
     return income
-def action_cost(action: Action, overrides: dict | None = None, location_buildings: list[Building] | None = None, location_units: list[Unit] | None = None) -> dict[str, int]:
-    if isinstance(action, BuildBuildingAction):
-        name = action.building_type
-        st = _stats.resolve_building_stats(name, overrides=overrides)
-    elif isinstance(action, ProduceUnitAction):
-        name = action.unit_type
-        st = _stats.resolve_unit_stats(name, overrides=overrides)
-    else:
+def action_cost(action: Action, overrides: dict | None = None, location_buildings: list[Building] | None = None, location_units: list[Unit] | None = None, game_map=None, login: str | None = None, buildings: list[Building] | None = None, units: list[Unit] | None = None, construction_sites=None) -> dict[str, int]:
+    if isinstance(action, ProduceUnitAction):
+        st = _stats.resolve_unit_stats(action.unit_type, overrides=overrides)
+        return dict(st.get("cost", {}))
+    if not isinstance(action, BuildBuildingAction):
         return {}
-    groups = _stats.load_defaults().get("tag_groups", {})
-    replaces = expand_names(st.get("replaces") or [], groups)
-    if replaces:
-        rc = st.get("replace_cost")
-        if rc:
-            for b in location_buildings or []:
-                if b.type in replaces:
-                    return dict(rc)
-            for u in location_units or []:
-                if u.type in replaces:
-                    return dict(rc)
+    st = _stats.resolve_building_stats(action.building_type, overrides=overrides)
+    options = st.get("build_options") or []
+    idx = action.option_index
+    if idx is not None and 0 <= idx < len(options):
+        return dict(options[idx].get("cost", {}))
+    if idx is None and game_map is not None and login is not None:
+        from domain.validation_rules import select_build_option
+        found = select_build_option(
+            login, action.building_type, action.location_id, game_map,
+            buildings or [], units or [], overrides, construction_sites,
+            option_index=None,
+        )
+        if found is not None:
+            return dict(options[found].get("cost", {}))
+    if options:
+        return dict(options[0].get("cost", {}))
     return dict(st.get("cost", {}))
 def project_resources(
     login: str,
@@ -113,7 +115,11 @@ def project_resources(
                 u for u in (units or [])
                 if u.location_id == action.location_id and u.owner == login
             ]
-        for name, amount in action_cost(action, overrides, loc_buildings, loc_units).items():
+        for name, amount in action_cost(
+            action, overrides, loc_buildings, loc_units,
+            game_map=game_map, login=login, buildings=buildings,
+            units=units, construction_sites=None,
+        ).items():
             spent[name] = spent.get(name, 0) + amount
     return ResourceProjection(
         current=dict(current_resources),

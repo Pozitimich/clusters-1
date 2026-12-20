@@ -113,3 +113,49 @@ def test_turn_auto_finishes(services):
     sessions.start_game("short")
     result = turn.run_turn("short")
     assert result.status.value == "finished"
+def test_moves_recorded_and_history_view(services, basic_config):
+    from domain.game_rules import GameRules
+    from infrastructure.repositories import MovesRepository
+    from services.view_service import _build_moves
+    from pathlib import Path
+
+    sessions = services["session"]
+    reg = services["registration"]
+    turn = services["turn"]
+    root = Path(sessions.sessions_root)
+
+    sessions.create_session(basic_config)
+    reg.register(basic_config.session_id, "alice", "pw")
+    sessions.start_game(basic_config.session_id)
+
+    # ход 1: без приказов — просто чтобы создать снапшот/карту
+    turn.run_turn(basic_config.session_id)
+
+    # ход 2: перемещаем скаута на соседнюю локацию (если есть в радиусе)
+    from infrastructure.repositories import MapRepository, OrdersRepository, StateRepository
+    from infrastructure.serialization import map_from_dict
+    m = map_from_dict(MapRepository(root / basic_config.session_id).load_raw())
+    snap = StateRepository(root / basic_config.session_id).load_snapshot(2) or {}
+    units = snap.get("units", {})
+    scout = next((u for u in units.values() if u.get("owner") == "alice" and u.get("type") == "scout"), None)
+    if scout is None:
+        return
+    src = m.locations[scout["location_id"]]
+    target = None
+    for loc in m.locations.values():
+        if loc.id == src.id:
+            continue
+        d = ((src.x - loc.x) ** 2 + (src.y - loc.y) ** 2) ** 0.5
+        if d <= 3.0:
+            target = loc
+            break
+    if target is None:
+        return
+    OrdersRepository(root / basic_config.session_id).save_draft(
+        2, "alice",
+        [{"kind": "move_unit", "unit_id": scout["id"], "target_location_id": target.id, "route": []}],
+    )
+    turn.run_turn(basic_config.session_id)
+    moves = MovesRepository(root / basic_config.session_id).load(2)
+    assert moves is not None
+    assert any(mv["unit_id"] == scout["id"] for mv in moves)

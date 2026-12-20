@@ -2,6 +2,9 @@
 export const state = {
   view: null,
   draft: [],
+  viewingTurn: null,
+  isHistory: false,
+  availableTurns: [],
   selection: null,
   pendingMove: null,
   hoverMoveTarget: null,
@@ -16,6 +19,8 @@ export const state = {
 export function initState(view) {
   const mapChanged = state._mapVersion !== view.map_version;
   state.view = view;
+  state.isHistory = !!view.is_history;
+  state.viewingTurn = view.viewing_turn ?? null;
   state.draft = view.draft ? [...view.draft] : [];
   state.selection = null;
   state.pendingMove = null;

@@ -61,7 +61,7 @@ def test_spending_reduces_expected():
         location_id="star_001", building_type="extractor"
     )
     proj = project_resources("alice", {"metal": 10, "crystals": 3}, [act], [], m)
-    cost_metal = _stats.building_stats("extractor").get("cost", {}).get("metal", 0)
+    cost_metal = _stats.building_stats("extractor")["build_options"][0]["cost"]["metal"]
     assert proj.spent.get("metal", 0) == cost_metal
     assert proj.expected("metal") == 10 - cost_metal
 
@@ -74,6 +74,7 @@ def test_negative_expected_is_invalid():
 
 
 def test_replace_cost_when_replaces_present():
+    from domain.models import Unit
     m = _map()
     hub = Building(
         id="b_hub",
@@ -81,21 +82,10 @@ def test_replace_cost_when_replaces_present():
         owner="alice",
         location_id="star_001",
     )
+    worker = Unit(id="u_worker", type="worker", owner="alice", location_id="star_001")
     act = BuildBuildingAction(location_id="star_001", building_type="city")
-    proj = project_resources("alice", {"metal": 20, "crystals": 10}, [act], [hub], m)
-    assert proj.spent.get("metal") == 12
-    assert proj.spent.get("crystals") == 5
-
-
-def test_replace_cost_when_replaces_present():
-    m = _map()
-    hub = Building(
-        id="b_hub",
-        type="logistics_hub",
-        owner="alice",
-        location_id="star_001",
+    proj = project_resources(
+        "alice", {"metal": 20, "crystals": 10}, [act], [hub], m, units=[worker],
     )
-    act = BuildBuildingAction(location_id="star_001", building_type="city")
-    proj = project_resources("alice", {"metal": 20, "crystals": 10}, [act], [hub], m)
     assert proj.spent.get("metal") == 12
     assert proj.spent.get("crystals") == 5

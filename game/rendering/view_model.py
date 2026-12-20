@@ -61,6 +61,7 @@ class LocationView:
     y: float
     owner_letter: str | None
     owner_color: str | None
+    gate_color: str | None = None
     buildings: list[BuildingView] = field(default_factory=list)
     units: list[UnitView] = field(default_factory=list)
     construction_sites: list[ConstructionSiteView] = field(default_factory=list)
@@ -77,6 +78,19 @@ class ActionDescriptorView:
 
 
 @dataclass
+class MoveView:
+    unit_id: str
+    owner_letter: str
+    owner_color: str
+    from_location_id: str
+    to_location_id: str
+    is_mine: bool
+    route: list[str] = field(default_factory=list)
+    from_index: int = -1
+    to_index: int = -1
+
+
+@dataclass
 class DraftActionView:
     kind: str
     location_id: str | None = None
@@ -87,6 +101,7 @@ class DraftActionView:
     target_login: str | None = None
     target_kind: str | None = None
     target_id: str | None = None
+    option_index: int | None = None
 
 
 @dataclass
@@ -116,6 +131,9 @@ class GameViewModel:
     map_height: float
     rules: RulesView
     map_version: int = 1
+    moves: list[MoveView] = field(default_factory=list)
+    viewing_turn: int | None = None
+    is_history: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -152,6 +170,9 @@ class GameViewModel:
             "map_width": self.map_width,
             "map_height": self.map_height,
             "map_version": self.map_version,
+            "moves": [m.__dict__ for m in self.moves],
+            "viewing_turn": self.viewing_turn,
+            "is_history": self.is_history,
             "rules": {
                 "locations": self.rules.locations,
                 "resources": self.rules.resources,

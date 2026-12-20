@@ -3,6 +3,7 @@ from infrastructure.repositories.archive_repo import ArchiveRepository
 from infrastructure.repositories.config_repo import ConfigRepository
 from infrastructure.repositories.log_repo import LogRepository
 from infrastructure.repositories.map_repo import MapRepository
+from infrastructure.repositories.moves_repo import MovesRepository
 from infrastructure.repositories.orders_repo import OrdersRepository
 from infrastructure.repositories.overrides_repo import OverridesRepository
 from infrastructure.repositories.players_repo import PlayersRepository
@@ -15,6 +16,7 @@ __all__ = [
     "ConfigRepository",
     "LogRepository",
     "MapRepository",
+    "MovesRepository",
     "OrdersRepository",
     "OverridesRepository",
     "PlayersRepository",

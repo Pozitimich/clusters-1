@@ -41,7 +41,8 @@ services → infrastructure → domain
 
 - `Player.resources: dict[str, int]` — ресурсы по именам из `resources`.
 - `Location.type: str` — имя из `locations`; `Building.type: str`, `Unit.type: str` — имена из `buildings`/`units`.
-- `BuildBuildingAction.building_type: str`, `ProduceUnitAction.unit_type: str`; `MoveUnitAction.route: list[str]` (маршрут для дальнего перемещения); `DemolishAction(target_kind, target_id)`.
+- `BuildBuildingAction.building_type: str`, `option_index: int | None`; `ProduceUnitAction.unit_type: str`; `MoveUnitAction.route: list[str]`; `DemolishAction(target_kind, target_id)`.
+- `build_options` у зданий (варианты: `cost`, `min_builder_level`, `require_own_object`, `buildable_on`, `requires` (в т.ч. `logistics_zone`), `not_with`, `replace`, `priority`); `ConstructionSite.replace_types`/`min_builder_level`.
 - `rules.tag_groups` — группы тегов (для `requires`/`not_with`/`replaces`/`buildable_on`); `LocationView.logistics_in_zone` — локация в логистической зоне (для `logistics_zone_build`).
 - `GameMap.version: int` — версия карты (увеличивается при спавне из резерва; отдаётся в view как `map_version`; клиент сбрасывает кэш графа соседства только при смене версии).
 
@@ -73,8 +74,8 @@ game/
 - **poisson_disk.py** — Poisson disk sampling по Бридсону.
 - **map_generator.py** — генерация карты: валидация (`location_ratios` по `locations` из конфига), точки из `poisson_disk`, отбор `target_location_count`, остаток — в `reserve_locations` (тип с тегом `star`), назначение типов по долям, id `star_001`/`ast_001`/`cry_001` (префикс по типу; для неизвестных — сам тип).
 - **logistics.py** — `logistics_centers(buildings, units, overrides)` (по тегу `logistics_center`), `has_gate_at` (по тегу `gate`), `connected_components`, `location_in_logistics_zone`; связь при `dist ≤ 2R`, `R` — из `logistics.radius`.
-- **resource_ledger.py** — `ResourceProjection` (словари `current`/`income`/`spent`, `expected(name)`, `valid`), `compute_income` (по `income_source`/`extractor` + `income`/`income_by_location`), `action_cost(action, overrides, location_buildings, location_units)` (словарь ресурсов; учитывает `replaces`/`replace_cost`, в т.ч. юнитов, и группы), `project_resources`.
-- **validation_rules.py** — `ActionValidation`, `side_power`, `power_against`, `owners_on_location`, `check_build_building` (`buildable_on`/`requires`/`not_with` с разворотом групп; тег `logistics_zone_build`; `min_builder_level` + `builder_level`; «здание уже строится»; сила), `check_produce_unit` (тег `can_produce`), `check_move_unit` (тег `movable` + `range`; для дальнего — валидация `route` через `_route_is_valid`, без BFS), `check_cancel_construction` (в любой ход), `check_demolish`, `check_battle` (тег `can_fight`, выбор цели, сила и при одном враге без `target_login` — `_check_battle_against`), `build_neighbor_graph` (с `range_override`), `build_reachable_from`, `_build_route` (BFS) — для `_build_available_actions`.
+- **resource_ledger.py** — `ResourceProjection`, `compute_income`, `action_cost(action, overrides, location_buildings, location_units, game_map, login, buildings, units, construction_sites)` (стоимость выбранного варианта `build_options` через `select_build_option`), `project_resources`.
+- **validation_rules.py** — `ActionValidation`, `side_power`, `power_against`, `owners_on_location`, `_option_matches`, `select_build_option` (варианты `build_options`: `buildable_on`/`requires`/`not_with`/`require_own_object`/`min_builder_level`/`replace`; псевдо-тег `logistics_zone`; группы), `check_build_building` (через `select_build_option`, «уже есть/строится», чужие здания, сила), `check_produce_unit`, `check_move_unit` (валидация `route`), `check_cancel_construction` (в любой ход), `check_demolish`, `check_battle` (`_check_battle_against`), `build_neighbor_graph`, `build_reachable_from`, `_build_route`.
 - **battle.py** — `BattleResult`, `resolve_battle` (с overrides): победа/поражение/ничья, потери `x = сила_проигравшего // 2`, сортировка юнитов по `score_weight`, переход зданий (включая нейтральные) победителю.
 - **actions.py** — `ActionDescriptor` для меню доступных действий.
 
@@ -86,7 +87,7 @@ game/
 - **config.py** — `AppConfig` (env: `COSMIC_SESSIONS_ROOT`, `COSMIC_SECRET`, `COSMIC_ADMIN_TOKEN`, `COSMIC_STATIC_DIR`; `config.json`).
 - **serialization.py** — `to_dict`/`from_dict` для `Player` (с `resources`), `Session`, `GameMap` (с `reserve`), `Location` (`type: str`), `Building` (`type: str`), `Unit` (`type: str`, `route`).
 - **serialization_config.py** — `SessionConfig` (с `location_ratios`).
-- **repositories/** — `session.json`, `config.json`, `players.json`, `map.json`, `state/turn_NNN.json`, `orders/turn_NNN/player_X.json`, `logs/turn_NNN.log.jsonl`, `reports/final_scores.json`, `archive/final_map.json`, `overrides.json`.
+- **repositories/** — `session.json`, `config.json`, `players.json`, `map.json`, `map/turn_NNN.json` (снапшот карты на ход), `state/turn_NNN.json`, `moves/turn_NNN.json` (перемещения за ход), `orders/turn_NNN/player_X.json`, `logs/turn_NNN.log.jsonl`, `reports/final_scores.json`, `archive/final_map.json`, `overrides.json`.
 
 ## services/
 
@@ -94,14 +95,14 @@ game/
 - **registration_service.py** — `register` (логин `^[A-Za-z0-9_-]+$`, буква, пароль, стартовое размещение, откат при `NoFreeStarAvailable`), `authenticate`.
 - **start_placement_service.py** — `place_start`: спавн на локации с тегом `star` (свободной или из резерва по `spawn_mode`), стартовый набор (`start_loadout`), сохранение карты и снапшота.
 - **order_validation_service.py** — `validate(session_id, login, actions, build_available=False)`: прогноз ресурсов, проверка действий (с overrides через `StatsCache`), `available_actions` (опционально; стройка/производство/перемещения через BFS/бой).
-- **view_service.py** — `build_view`: `GameViewModel` (локации, здания, юниты, стройки, `rules` — эффективные `locations`/`resources`/`buildings`/`units` + `tag_groups` для login с overrides, `draft`). Владелец локации — по тегу `can_produce`; `LocationView.logistics_in_zone`; `cancellable` — для любого своего сайта.
-- **turn_service.py** — `run_turn`/`try_auto_turn`: фазы `income → construction → unit_production → movement → battle → cleanup`; overrides через `StatsCache`; стройка — с `replaces`/`replace_cost` (удаление замещаемых зданий и юнитов при достройке, возврат `demolish_refund`), `min_builder_level`/`builder_level` (шаг только при наличии строителя), `DemolishAction` (возврат `demolish_refund`), отмена стройки — возврат по `demolish_refund` в любой ход; перемещение — по `route` (короткое — сразу, дальнее — по `action.route`); бой, пересчёт владельцев локаций (по `can_produce`), удаление игроков без `can_produce`; блокировка `exclusive_lock`.
+- **view_service.py** — `build_view(session_id, login, turn=None)`: `GameViewModel` (`locations`, `buildings`, `units`, `construction_sites`, `rules` + `tag_groups`, `draft`, `moves`, `viewing_turn`/`is_history`). История — `map/turn_N.json` + `state/turn_N.json` + `moves/turn_{N-1}.json`, `draft=[]`. `LocationView.owner_color` — цвет владельца любого здания (приоритет — верфь, иначе первый по букве); `owner_letter`/`gate_color` — по владельцу врат; `logistics_in_zone`; `cancellable` — для любого своего сайта.
+- **turn_service.py** — `run_turn`/`try_auto_turn`: фазы `income → construction → unit_production → movement → battle → cleanup`; стройка — выбор варианта (`select_build_option`), списание `cost`, `ConstructionSite.replace_types`/`min_builder_level`; достройка — удаление `replace_types` (здания и юниты) с возвратом `demolish_refund`; шаг — только при наличии строителя (по `cs.min_builder_level`); `DemolishAction` (возврат `demolish_refund`); отмена стройки — возврат по `demolish_refund` в любой ход; перемещение — `route`, фактические перемещения в `moves/turn_NNN.json`; бой; пересчёт владельцев (по `can_produce`); удаление игроков без `can_produce`; `map/turn_NNN.json`; `exclusive_lock`.
 - **scoring_service.py** — очки: сумма `score_weight` по объектам (готовым и строящимся) + ресурсы по `resource_score_weight` (с overrides); `details` — динамический.
 - **finish_game_service.py**, **archive_service.py**, **player_removal_service.py** (удаление игрока; владелец локации — по `can_produce`), **overrides_service.py**, **stats_cache.py**.
 
 ## rendering/
 
-- **view_model.py** — `GameViewModel`, `PlayerView` (с `resources`), `LocationView` (с `logistics_in_zone`), `BuildingView`, `UnitView`, `ConstructionSiteView`, `DraftActionView` (с `target_kind`/`target_id`), `RulesView` (`locations`/`resources`/`buildings`/`units`/`player_colors`/`player_letters`/`logistics_radius`/`logistics_connect_radius`/`tag_groups`), `to_dict()`.
+- **view_model.py** — `GameViewModel` (`moves`/`viewing_turn`/`is_history`), `PlayerView`, `LocationView` (`logistics_in_zone`, `owner_color`, `owner_letter`, `gate_color`), `BuildingView`, `UnitView`, `ConstructionSiteView`, `DraftActionView` (`target_kind`/`target_id`/`option_index`), `MoveView` (`from_index`/`to_index`), `RulesView` (`tag_groups`), `to_dict()`.
 - **svg_map.py** — SVG-карта: цвета/символы локаций, зданий и юнитов берутся из `rules` (`render` из конфига с overrides) — и на сервере, и на клиенте (в `map_render.js` — `unitRender`/`buildingRender`).
 - **resource_panel.py** — панель ресурсов по `player.resources` (динамически).
 - **page.py** — HTML-страница (SVG, панель, кнопки, контекстное меню, JSON view, `/static/client.js`); `_json_for_script` экранирует `</`.
@@ -115,7 +116,7 @@ game/
 - **errors.py** — единый JSON ошибок.
 - **auth.py** — `POST /auth/login`, `POST /auth/logout`.
 - **register.py** — `POST /register`.
-- **game.py** — `GET /game/{id}` (HTML), `GET /game/{id}/view`, `GET/POST /game/{id}/draft` (`save_draft` без `available_actions`, возвращает `turn`/`status`, `projection` по ресурсам; автоход через `try_auto_turn`).
+- **game.py** — `GET /game/{id}` (HTML), `GET /game/{id}/view?turn=N`, `GET/POST /game/{id}/draft` (`DraftActionIn` с `option_index`/`target_kind`/`target_id`; `save_draft` возвращает `turn`/`status`/`projection`; автоход).
 - **admin.py** — `POST /admin/sessions` (`location_ratios`), `start`, `turn`, `finish`, `archive`, `GET logs`, `POST /players/{login}/remove`, `POST /spawn-mode`, `POST/GET/DELETE /overrides`.
 - **login_page.py** — `GET /login` (если сессия одна — `session_id` подставляется).
 
@@ -126,13 +127,20 @@ game/
 ## static/
 
 - **client.js** — инициализация.
-- **state.js** — состояние клиента (`view`, `draft`, `pendingMove`, `logisticsMode`, `mapView`, `_neighborGraph`, ...).
+- **history_view.js** — переключатель ходов (‹ N ›, «Current»), загрузка view с `?turn=N`, режим истории.
+- **state.js** — состояние клиента (`view`, `draft`, `pendingMove`, `logisticsMode`, `mapView`, `viewingTurn`, `isHistory`, `_neighborGraphs`, ...).
 - **api_client.js** — `fetchView`, `saveDraft`.
-- **rules.js** — `rules()`, `costFor`, `buildTurnsFor`, `buildableOn` (с разворотом групп), `defaultUnitRange`, `unitPower`, `buildingPower`, `tagsFor`, `hasTag`, `expandNames`, `locationRender`, `resourceRender`, `unitRender`, `buildingRender`, `logisticsRadius`, `logisticsConnectRadius`, `colorForLetter`.
-- **validation.js** — проверки по тегам/полям (`canBuildAt` — `buildable_on` + `requires`/`not_with` + `min_builder_level`/`hasBuilderAt` + `logistics_zone_build` + сила + «уже строится»; `canProduceAt` — `can_produce`; `canBattleAgainst` — `can_fight`; `canMoveUnit` — `movable` + `range`; `leavesOrphanConstruction` — предупреждение о перемещении последнего строителя; `projection()` — по `player.resources`, с `cancel_construction` по `demolish_refund`; `costForAt` — эффективная стоимость с `replaces`/`replace_cost`, в т.ч. юнитов), `buildRoute` (BFS по графу соседства, `neighborGraph` с кэшем по range).
+- **rules.js** — `rules()`, `costFor`, `buildTurnsFor`, `buildableOn` (по `build_options`), `buildOptions`, `defaultUnitRange`, `unitPower`, `buildingPower`, `tagsFor`, `hasTag`, `expandNames`, `locationRender`, `resourceRender`, `unitRender`, `buildingRender`, `logisticsRadius`, `logisticsConnectRadius`, `colorForLetter`.
+- **validation.js** — `optionBaseMatches`/`optionBlockReason`/`candidateBuildOptions`/`selectBuildOptions` (варианты `build_options`: `buildable_on`, `requires` + `logistics_zone`, `not_with`, `require_own_object`, `min_builder_level`/`hasBuilderAt`, `replace`, `priority`/дедуп по `cost`), `canBuildAt`, `canProduceAt`, `canBattleAgainst`, `canMoveUnit`, `leavesOrphanConstruction`, `projection()` (с `cancel_construction` по `demolish_refund`, `option_index`), `costForAt(…, optionIndex)`, `canAffordCost`, `buildRoute`/`neighborGraph`.
 - **map_render.js** — SVG: локации (цвет/символ — `locationRender`), здания/юниты, стройки, черновики, маршруты (`routeFor(src, dst, range)` — BFS), логистика (R1/R2, врата, три режима, превью), радиус перемещения, hover-путь; экспорт `SCALE`; события `map-rendered`/`draft-updated`.
 - **map_view.js** — зум (колесо, относительно курсора) и панорамирование (в единицах viewBox); границы по контенту с `MARGIN`; динамический `MIN_SCALE`.
-- **interaction.js**, **building_menu.js** (`costTitle` по словарю `cost`; `hasShipyard` — по тегу `can_produce`; `isLogistics` — по `logistics_center`), **movement.js**, **resource_panel.js** (по `projection()`), **save_turn.js** (условный `fetchView`), **logistics_view.js** (три режима).
+- **interaction.js** — клик по крестику отменяет демонтаж (`data-cancel-demolish`); в режиме истории клики игнорируются.
+- **building_menu.js** — кандидаты `candidateBuildOptions` (активный / disabled с причиной), `option_index`, `costTitleFor`, `refundTitle`, производство по `rules().units`, «Demolish»/«Cancel demolish».
+- **movement.js** — предупреждение о потере строителя (`leavesOrphanConstruction`).
+- **resource_panel.js** — по `projection()`.
+- **save_turn.js** — `demolish`/`option_index` в `normalizeForServer`, скрыт в режиме истории.
+- **logistics_view.js** — три режима.
+- **map_render.js** — траектории (`from_index`/`to_index`), крестики сноса/замещения, цвета из `rules`, буква локации по вратам (`gate_color`), подписи чужих зданий убраны.
 
 ## tests/
 
@@ -151,7 +159,9 @@ sessions/{session_id}/
   players.json              # Player.resources
   map.json                  # Location(type=...), reserve, version
   overrides.json            # all_players / players / objects
+  map/turn_NNN.json         # снапшот карты на ход (для истории)
   state/turn_NNN.json       # Building(type=...), Unit(type=...), ConstructionSite
+  moves/turn_NNN.json       # фактические перемещения за ход
   orders/turn_NNN/player_X.json
   logs/turn_NNN.log.jsonl
   reports/final_scores.json

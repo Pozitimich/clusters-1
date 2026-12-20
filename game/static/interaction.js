@@ -6,8 +6,17 @@ import { renderAll } from "./map_render.js";
 
 export function bindInteractions() {
   document.addEventListener("click", (ev) => {
+    if (state.isHistory) return;
     const target = ev.target;
     if (target.closest("#context-menu")) return;
+
+    const cancelDemolishEl = target.closest("[data-cancel-demolish]");
+    if (cancelDemolishEl) {
+      const id = cancelDemolishEl.getAttribute("data-cancel-demolish");
+      removeDraftAction((a) => a.kind === "demolish" && a.target_id === id);
+      renderAll();
+      return;
+    }
 
     const battleEl = target.closest("[data-battle-location-id]");
     if (battleEl) {

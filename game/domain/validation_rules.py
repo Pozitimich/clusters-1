@@ -19,11 +19,12 @@ from domain.models import (
 from domain.tags import (
     TAG_CAN_FIGHT,
     TAG_CAN_PRODUCE,
-    TAG_LOGISTICS_ZONE_BUILD,
     TAG_MOVABLE,
     expand_names,
     has_tag,
 )
+
+LOGISTICS_ZONE_REQUIREMENT = "logistics_zone"
 
 
 @dataclass
@@ -136,19 +137,11 @@ def _has_own_object(login, location_id, buildings, units):
 
 
 def check_build_building(login, action, game_map, buildings, units, overrides=None, construction_sites=None):
-    from domain.logistics import location_in_logistics_zone
-
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
 
     bname = action.building_type
-    st = _stats.resolve_building_stats(bname, login=login, overrides=overrides)
-    groups = _stats.load_defaults().get("tag_groups", {})
-    allowed = expand_names(st.get("buildable_on", []), groups)
-    if loc.type not in allowed:
-        return f"building {bname} not allowed on {loc.type}"
-
     if _has_own_building_of_type(
         login, action.location_id, action.building_type, buildings
     ):
@@ -167,45 +160,12 @@ def check_build_building(login, action, game_map, buildings, units, overrides=No
     if _has_foreign_building(login, action.location_id, buildings):
         return "foreign buildings present at this location"
 
-    if has_tag(st, TAG_LOGISTICS_ZONE_BUILD):
-        in_zone, _connected = location_in_logistics_zone(
-            login, action.location_id, game_map, buildings, units, overrides
-        )
-        if not in_zone:
-            return "location is not in logistics zone"
-    elif not _has_own_object(login, action.location_id, buildings, units):
-        return "no own object at this location"
-
-    min_level = int(st.get("min_builder_level", 0) or 0)
-    if min_level > 0:
-        has_builder = False
-        for u in units:
-            if u.owner != login or u.location_id != action.location_id:
-                continue
-            ust = _stats.resolve_unit_stats(
-                u.type, login=u.owner, object_id=u.id, overrides=overrides
-            )
-            if int(ust.get("builder_level", 0) or 0) >= min_level:
-                has_builder = True
-                break
-        if not has_builder:
-            return "no builder of required level at this location"
-
-    for req in expand_names(st.get("requires", []), groups):
-        if not _has_own_type(login, action.location_id, req, buildings, units, overrides):
-            return f"requires {req} in location"
-    for nw in expand_names(st.get("not_with", []), groups):
-        if _has_own_type(login, action.location_id, nw, buildings, units, overrides):
-            return f"not allowed with {nw} in location"
-        if construction_sites:
-            for cs in construction_sites:
-                if (
-                    cs.owner == login
-                    and cs.location_id == action.location_id
-                    and cs.target_kind == "building"
-                    and cs.type_name == nw
-                ):
-                    return f"not allowed with {nw} (under construction) in location"
+    idx = select_build_option(
+        login, bname, action.location_id, game_map, buildings, units,
+        overrides, construction_sites, option_index=action.option_index,
+    )
+    if idx is None:
+        return "no valid build option"
 
     own_power, enemy_power = side_power(
         login, action.location_id, buildings, units, overrides
@@ -432,3 +392,109 @@ def check_demolish(login, action, buildings, units, construction_sites=None):
             return "unit does not belong to player"
         return None
     return "unknown target kind"
+def _option_matches(
+    login,
+    option,
+    loc,
+    game_map,
+    buildings,
+    units,
+    overrides,
+    construction_sites,
+    in_zone=None,
+):
+    from domain.logistics import location_in_logistics_zone
+
+    groups = _stats.load_defaults().get("tag_groups", {})
+    allowed = expand_names(option.get("buildable_on", []), groups)
+    if loc.type not in allowed:
+        return False
+
+    if option.get("require_own_object", True):
+        if not _has_own_object(login, loc.id, buildings, units):
+            return False
+
+    if "min_builder_level" in option:
+        min_level = int(option.get("min_builder_level", 0) or 0)
+        has_builder = False
+        for u in units:
+            if u.owner != login or u.location_id != loc.id:
+                continue
+            ust = _stats.resolve_unit_stats(
+                u.type, login=u.owner, object_id=u.id, overrides=overrides
+            )
+            if int(ust.get("builder_level", 0) or 0) >= min_level:
+                has_builder = True
+                break
+        if not has_builder:
+            return False
+
+    for req in expand_names(option.get("requires", []), groups):
+        if req == LOGISTICS_ZONE_REQUIREMENT:
+            if in_zone is None:
+                in_zone, _connected = location_in_logistics_zone(
+                    login, loc.id, game_map, buildings, units, overrides
+                )
+            if not in_zone:
+                return False
+            continue
+        if not _has_own_type(login, loc.id, req, buildings, units, overrides):
+            return False
+
+    for nw in expand_names(option.get("not_with", []), groups):
+        if _has_own_type(login, loc.id, nw, buildings, units, overrides):
+            return False
+        if construction_sites:
+            for cs in construction_sites:
+                if (
+                    cs.owner == login
+                    and cs.location_id == loc.id
+                    and cs.target_kind == "building"
+                    and cs.type_name == nw
+                ):
+                    return False
+
+    replace = expand_names(option.get("replace", []), groups)
+    if replace:
+        has_target = any(
+            b.location_id == loc.id and b.owner == login and b.type in replace
+            for b in buildings
+        ) or any(
+            u.location_id == loc.id and u.owner == login and u.type in replace
+            for u in units
+        )
+        if not has_target:
+            return False
+
+    return True
+def select_build_option(
+    login,
+    building_type,
+    location_id,
+    game_map,
+    buildings,
+    units,
+    overrides=None,
+    construction_sites=None,
+    option_index=None,
+):
+    loc = game_map.locations.get(location_id)
+    if loc is None:
+        return None
+    st = _stats.resolve_building_stats(building_type, login=login, overrides=overrides)
+    options = st.get("build_options") or []
+    if option_index is not None:
+        if 0 <= option_index < len(options):
+            if _option_matches(
+                login, options[option_index], loc, game_map,
+                buildings, units, overrides, construction_sites,
+            ):
+                return option_index
+        return None
+    for idx, opt in enumerate(options):
+        if _option_matches(
+            login, opt, loc, game_map,
+            buildings, units, overrides, construction_sites,
+        ):
+            return idx
+    return None

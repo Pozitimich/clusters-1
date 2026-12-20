@@ -20,8 +20,6 @@ function render() {
     }
     panel.innerHTML = parts.join("");
   }
-  const turnEl = document.getElementById("turn-info");
-  if (turnEl) turnEl.textContent = `Turn: ${state.view.turn}`;
 }
 
 export function bindResourcePanel() {

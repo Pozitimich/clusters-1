@@ -61,11 +61,6 @@ def _buildings(loc: LocationView, rules) -> str:
             f'x="{x}" y="{y}" width="7" height="7" '
             f'fill="{color}" fill-opacity="{opacity}"/>'
         )
-        if not b.is_mine:
-            parts.append(
-                f'<text x="{x}" y="{y - 2}" font-size="8" '
-                f'fill="{b.owner_color}">{b.owner_letter}</text>'
-            )
     return "".join(parts)
 
 
@@ -115,9 +110,10 @@ def _owner_letter(loc: LocationView) -> str:
         return ""
     cx = _px(loc.x)
     cy = _px(loc.y)
+    color = loc.gate_color or loc.owner_color or "#888"
     return (
         f'<text x="{cx}" y="{cy - _ICON_R - 4}" text-anchor="middle" '
-        f'font-size="12" fill="{loc.owner_color}">{loc.owner_letter}</text>'
+        f'font-size="12" fill="{color}">{loc.owner_letter}</text>'
     )
 
 

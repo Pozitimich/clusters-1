@@ -18,7 +18,13 @@ from domain.models import (
     Session,
     Unit,
 )
-from infrastructure.repositories import MapRepository, OrdersRepository, StateRepository
+from infrastructure.repositories import (
+    MapRepository,
+    MovesRepository,
+    OrdersRepository,
+    StateRepository,
+)
+from infrastructure.repositories.base import JsonFileRepository
 from infrastructure.serialization import (
     building_from_dict,
     map_from_dict,
@@ -31,6 +37,7 @@ from rendering.view_model import (
     DraftActionView,
     GameViewModel,
     LocationView,
+    MoveView,
     PlayerView,
     ResourceProjectionView,
     RulesView,
@@ -53,13 +60,19 @@ class ViewService:
         self.sessions_root = sessions_root
         self.stats_cache = StatsCache(sessions_root)
 
-    def build_view(self, session_id: str, login: str) -> GameViewModel:
+    def build_view(self, session_id: str, login: str, turn: int | None = None) -> GameViewModel:
         session = self.session_service.load_session(session_id)
         d = self.sessions_root / session_id
+        viewing_turn = turn
+        is_history = turn is not None and turn != session.turn
+        state_turn = turn if turn is not None else session.turn
         overrides = self.stats_cache.overrides(session_id, session.turn)
 
-        game_map: GameMap = map_from_dict(MapRepository(d).load_raw())
-        raw_state = StateRepository(d).load_snapshot(session.turn) or {}
+        map_path = (d / "map" / f"turn_{state_turn:03d}.json") if is_history else (d / "map.json")
+        if is_history and not map_path.exists():
+            map_path = d / "map.json"
+        game_map: GameMap = map_from_dict(JsonFileRepository(map_path).load_raw())
+        raw_state = StateRepository(d).load_snapshot(state_turn) or {}
         buildings = [
             building_from_dict(x) for x in raw_state.get("buildings", {}).values()
         ]
@@ -70,7 +83,7 @@ class ViewService:
         ]
 
         player = session.players[login]
-        raw_draft = OrdersRepository(d).load_draft(session.turn, login) or []
+        raw_draft = [] if is_history else (OrdersRepository(d).load_draft(session.turn, login) or [])
         actions = self._actions_from_raw(raw_draft)
 
         validation = self.validation_service.validate(
@@ -99,6 +112,7 @@ class ViewService:
         available_actions = []
         draft_view = [self._draft_action_to_view(a) for a in actions]
         rules = self._build_rules(login, overrides)
+        moves = _build_moves(session, login, state_turn, is_history, self.sessions_root)
 
         return GameViewModel(
             session_id=session.id,
@@ -113,6 +127,9 @@ class ViewService:
             map_height=game_map.height,
             rules=rules,
             map_version=game_map.version,
+            moves=moves,
+            viewing_turn=viewing_turn,
+            is_history=is_history,
         )
     def _build_locations(
         self, session, login, game_map, buildings, units, construction_sites, overrides=None
@@ -135,11 +152,27 @@ class ViewService:
                     shipyard = b
                     break
             owner_login = shipyard.owner if shipyard is not None else None
-            owner_letter = None
+            if owner_login is None and loc_buildings:
+                owners = sorted({b.owner for b in loc_buildings if b.owner})
+                owner_login = owners[0] if owners else None
             owner_color = None
             if owner_login is not None and owner_login in letter_by_login:
-                owner_letter = letter_by_login[owner_login]
-                owner_color = player_color_for_letter(owner_letter)
+                owner_color = player_color_for_letter(letter_by_login[owner_login])
+
+            gate_owner = None
+            for b in loc_buildings:
+                st = _stats.resolve_building_stats(
+                    b.type, login=b.owner, object_id=b.id, overrides=overrides
+                )
+                if has_tag(st, "gate"):
+                    gate_owner = b.owner
+                    break
+            owner_letter = None
+            gate_color = None
+            if gate_owner is not None and gate_owner in letter_by_login:
+                owner_letter = letter_by_login[gate_owner]
+                gate_color = player_color_for_letter(owner_letter)
+
 
             in_zone, connected = location_in_logistics_zone(
                 login, loc.id, game_map, buildings, units, overrides
@@ -153,6 +186,7 @@ class ViewService:
                     y=loc.y,
                     owner_letter=owner_letter,
                     owner_color=owner_color,
+                    gate_color=gate_color,
                     buildings=[
                         BuildingView(
                             id=b.id,
@@ -237,6 +271,7 @@ class ViewService:
                 kind="build_building",
                 location_id=action.location_id,
                 type_name=action.building_type,
+                option_index=action.option_index,
             )
         if isinstance(action, ProduceUnitAction):
             return DraftActionView(
@@ -278,6 +313,7 @@ class ViewService:
                     BuildBuildingAction(
                         location_id=d["location_id"],
                         building_type=d["building_type"],
+                        option_index=d.get("option_index"),
                     )
                 )
             elif kind == "produce_unit":
@@ -316,3 +352,28 @@ class ViewService:
                     )
                 )
         return result
+def _build_moves(session, login, state_turn, is_history, sessions_root):
+    d = sessions_root / session.id
+    moves_turn = (state_turn - 1) if is_history else (session.turn - 1)
+    if moves_turn < 1:
+        return []
+    raw = MovesRepository(d).load(moves_turn) or []
+    letter_by_login = {p.login: p.letter for p in session.players.values()}
+    result = []
+    for m in raw:
+        owner = m.get("owner", "")
+        letter = letter_by_login.get(owner, "?")
+        result.append(
+            MoveView(
+                unit_id=m.get("unit_id", ""),
+                owner_letter=letter,
+                owner_color=player_color_for_letter(letter),
+                from_location_id=m.get("from_location_id", ""),
+                to_location_id=m.get("to_location_id", ""),
+                is_mine=(owner == login),
+                route=list(m.get("route", [])),
+                from_index=int(m.get("from_index", -1)),
+                to_index=int(m.get("to_index", -1)),
+            )
+        )
+    return result

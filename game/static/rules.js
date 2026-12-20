@@ -29,11 +29,20 @@ export function expandNames(names) {
   return out;
 }
 
+export function buildOptions(typeName) {
+  const r = rules();
+  const st = (r.buildings && r.buildings[typeName]) || {};
+  return st.build_options || [];
+}
+
 export function buildableOn(locationType) {
   const r = rules();
   const out = [];
   for (const [name, st] of Object.entries(r.buildings || {})) {
-    if (expandNames(st.buildable_on || []).includes(locationType)) out.push(name);
+    const opts = st.build_options || [];
+    if (opts.some((o) => expandNames(o.buildable_on || []).includes(locationType))) {
+      out.push(name);
+    }
   }
   return out;
 }
@@ -104,4 +113,7 @@ export function buildingRender(typeName) {
   const r = rules();
   const b = r.buildings && r.buildings[typeName];
   return (b && b.render) || { shape: "square", color: "#2e8b57" };
+}
+export function findMoveById(id) {
+  return (state.view.moves || []).find((m) => m.unit_id === id);
 }

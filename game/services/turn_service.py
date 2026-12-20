@@ -35,10 +35,13 @@ from domain.validation_rules import (
     check_produce_unit,
     owners_on_location,
 )
+from infrastructure.atomic_writer import read_json
 from infrastructure.file_lock import exclusive_lock
+from infrastructure.repositories.base import JsonFileRepository
 from infrastructure.repositories import (
     LogRepository,
     MapRepository,
+    MovesRepository,
     OrdersRepository,
     StateRepository,
 )
@@ -100,6 +103,8 @@ class TurnService:
                     "location_id": cs.location_id,
                     "turns_left": cs.turns_left,
                     "started_turn": cs.started_turn,
+                    "replace_types": list(cs.replace_types),
+                    "min_builder_level": cs.min_builder_level,
                 }
                 for sid, cs in state.construction_sites.items()
             },
@@ -137,6 +142,7 @@ class TurnService:
 
         d = self.sessions_root / session_id
         game_map: GameMap = map_from_dict(MapRepository(d).load_raw())
+        JsonFileRepository(d / "map" / f"turn_{session.turn:03d}.json").save_raw(map_to_dict(game_map))
         state = self._load_state(session_id, session.turn)
         log_repo = LogRepository(d)
         orders_repo = OrdersRepository(d)
@@ -150,13 +156,16 @@ class TurnService:
         self._income_phase(session, state, game_map, overrides)
         self._construction_phase(session, state, game_map, drafts, log_repo, overrides)
         self._unit_production_phase(session, state, game_map, drafts, log_repo, overrides)
-        self._movement_phase(session, state, game_map, drafts, log_repo, overrides)
+        moves = self._movement_phase(session, state, game_map, drafts, log_repo, overrides)
         self._battle_phase(session, state, game_map, drafts, log_repo, overrides)
 
         MapRepository(d).save_raw(map_to_dict(game_map))
+        MovesRepository(d).save(session.turn, moves)
+        JsonFileRepository(d / "map" / f"turn_{session.turn:03d}.json").save_raw(map_to_dict(game_map))
 
         session.turn += 1
         self._save_state(session_id, session.turn, state)
+        JsonFileRepository(d / "map" / f"turn_{session.turn:03d}.json").save_raw(map_to_dict(game_map))
         self.session_service.save_session(session)
 
         log_repo.append(
@@ -202,10 +211,7 @@ class TurnService:
         for sid, cs in list(state.construction_sites.items()):
             if cs.target_kind != "building":
                 continue
-            st = _stats.resolve_building_stats(
-                cs.type_name, login=cs.owner, overrides=overrides
-            )
-            min_level = int(st.get("min_builder_level", 0) or 0)
+            min_level = int(cs.min_builder_level or 0)
             if min_level > 0:
                 has_builder = False
                 for u in state.units.values():
@@ -231,11 +237,7 @@ class TurnService:
                 owner=cs.owner,
                 location_id=cs.location_id,
             )
-            st = _stats.resolve_building_stats(
-                cs.type_name, login=cs.owner, overrides=overrides
-            )
-            groups = _stats.load_defaults().get("tag_groups", {})
-            replaces = set(expand_names(st.get("replaces") or [], groups))
+            replaces = set(cs.replace_types or [])
             if replaces:
                 for bid, b in list(state.buildings.items()):
                     if bid == new_id:
@@ -292,7 +294,31 @@ class TurnService:
                         u for u in state.units.values()
                         if u.location_id == action.location_id and u.owner == login
                     ]
-                    cost = action_cost(action, overrides, loc_buildings, loc_units)
+                    cost = action_cost(
+                        action, overrides, loc_buildings, loc_units,
+                        game_map=game_map, login=login,
+                        buildings=list(state.buildings.values()),
+                        units=list(state.units.values()),
+                        construction_sites=list(state.construction_sites.values()),
+                    )
+                    from domain.validation_rules import select_build_option
+                    opt_idx = select_build_option(
+                        login, action.building_type, action.location_id,
+                        game_map, list(state.buildings.values()),
+                        list(state.units.values()), overrides,
+                        list(state.construction_sites.values()),
+                        option_index=action.option_index,
+                    )
+                    bst_for_site = _stats.resolve_building_stats(
+                        action.building_type, login=login, overrides=overrides
+                    )
+                    replace_types = []
+                    min_builder_level = 0
+                    if opt_idx is not None:
+                        opt = (bst_for_site.get("build_options") or [])[opt_idx]
+                        groups = _stats.load_defaults().get("tag_groups", {})
+                        replace_types = expand_names(opt.get("replace", []), groups)
+                        min_builder_level = int(opt.get("min_builder_level", 0) or 0)
                     if any(player.resources.get(n, 0) < amt for n, amt in cost.items()):
                         self._log_rejected(
                             log_repo, session, login, action, "insufficient resources"
@@ -313,6 +339,8 @@ class TurnService:
                         location_id=action.location_id,
                         turns_left=turns,
                         started_turn=session.turn,
+                        replace_types=list(replace_types),
+                        min_builder_level=min_builder_level,
                     )
                 elif isinstance(action, CancelConstructionAction):
                     reason = check_cancel_construction(
@@ -413,6 +441,11 @@ class TurnService:
             )
     def _movement_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         moved_units: set[str] = set()
+        moves: list[dict] = []
+        _pre_positions = {u.id: u.location_id for u in state.units.values()}
+        _pre_by_loc: dict[str, list[str]] = {}
+        for u in sorted(state.units.values(), key=lambda x: x.id):
+            _pre_by_loc.setdefault(u.location_id, []).append(u.id)
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
                 if not isinstance(action, MoveUnitAction):
@@ -449,6 +482,25 @@ class TurnService:
                 continue
             next_loc = unit.route.pop(0)
             unit.location_id = next_loc
+
+        _post_by_loc: dict[str, list[str]] = {}
+        for u in sorted(state.units.values(), key=lambda x: x.id):
+            _post_by_loc.setdefault(u.location_id, []).append(u.id)
+        for u in state.units.values():
+            prev = _pre_positions.get(u.id)
+            if prev is not None and prev != u.location_id:
+                from_list = _pre_by_loc.get(prev, [])
+                to_list = _post_by_loc.get(u.location_id, [])
+                moves.append({
+                    "unit_id": u.id,
+                    "owner": u.owner,
+                    "from_location_id": prev,
+                    "to_location_id": u.location_id,
+                    "route": list(u.route),
+                    "from_index": from_list.index(u.id) if u.id in from_list else -1,
+                    "to_index": to_list.index(u.id) if u.id in to_list else -1,
+                })
+        return moves
     def _battle_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         battles: list[tuple[str, str, str | None]] = []
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
@@ -599,6 +651,7 @@ class TurnService:
                     BuildBuildingAction(
                         location_id=d["location_id"],
                         building_type=d["building_type"],
+                        option_index=d.get("option_index"),
                     )
                 )
             elif kind == "produce_unit":
