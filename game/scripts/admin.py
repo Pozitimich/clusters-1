@@ -77,6 +77,34 @@ def cmd_status(args):
     }, ensure_ascii=False, indent=2))
 
 
+def cmd_demo(args):
+    _, sessions, registration, *_ = _services()
+    from domain import stats as _stats
+
+    ratios = {}
+    for loc_name, loc_stats in _stats.load_defaults().get("locations", {}).items():
+        ratios[loc_name] = loc_stats.get("default_ratio", 0.0)
+    cfg = SessionConfig(
+        session_id=args.id,
+        map_width=20.0,
+        map_height=20.0,
+        target_location_count=30,
+        location_ratios=ratios,
+        min_distance=1.0,
+        seed=42,
+        session_turns=None,
+    )
+    session = sessions.create_session(cfg)
+    player = registration.register(session.id, "bob", "pw")
+    print(json.dumps({
+        "ok": True,
+        "session_id": session.id,
+        "login": "bob",
+        "password": "pw",
+        "letter": player.letter,
+    }))
+
+
 def cmd_set_spawn_mode(args):
     _, sessions, *_ = _services()
     s = sessions.load_session(args.id)
@@ -214,6 +242,10 @@ def main():
     c.add_argument("--seed", type=int)
     c.add_argument("--turns", type=int, default=None)
     c.set_defaults(func=cmd_create)
+
+    dm = sub.add_parser("demo")
+    dm.add_argument("--id", default="demo")
+    dm.set_defaults(func=cmd_demo)
 
     st = sub.add_parser("status")
     st.add_argument("id")

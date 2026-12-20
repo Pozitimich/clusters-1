@@ -1,5 +1,8 @@
 {
   "version": 3,
+  "tag_groups": {
+    "logistics": ["logistics_center", "gate"]
+  },
   "locations": {
     "star": {
       "default_ratio": 0.4,
@@ -37,8 +40,20 @@
       "power": 2,
       "range": 3.0,
       "score_weight": 16,
+      "builder_level": 0,
       "tags": ["movable", "can_fight"],
       "render": {"shape": "circle", "color": "#1e90ff"},
+      "inherit_tags": true
+    },
+    "worker": {
+      "cost": {"metal": 3, "crystals": 0},
+      "build_turns": 2,
+      "power": 1,
+      "range": 2.0,
+      "score_weight": 8,
+      "builder_level": 2,
+      "tags": ["movable"],
+      "render": {"shape": "circle", "color": "#d2a679"},
       "inherit_tags": true
     }
   },
@@ -50,6 +65,7 @@
       "build_turns": 2,
       "power": 3,
       "score_weight": 20,
+      "min_builder_level": 2,
       "income": {"metal": 1},
       "buildable_on": ["star"],
       "tags": ["logistics_center", "income_source"],
@@ -97,9 +113,11 @@
       "build_turns": 1,
       "power": 1,
       "score_weight": 4,
+      "min_builder_level": 0,
+      "demolish_refund": {"metal": 1},
       "buildable_on": ["star", "asteroid_field", "crystal_field"],
       "not_with": ["city"],
-      "tags": ["logistics_center"],
+      "tags": ["logistics_center", "logistics_zone_build"],
       "render": {"shape": "square", "color": "#2e8b57"},
       "inherit_tags": true
     }
@@ -108,6 +126,6 @@
   "start_loadout": {
     "resources": {"metal": 10, "crystals": 3},
     "buildings": {"city": 1, "shipyard": 1, "gate": 1},
-    "units": {"scout": 1}
+    "units": {"scout": 1, "worker": 1}
   }
 }

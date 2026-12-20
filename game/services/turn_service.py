@@ -14,6 +14,7 @@ from domain.models import (
     Building,
     CancelConstructionAction,
     ConstructionSite,
+    DemolishAction,
     GameMap,
     MoveUnitAction,
     ProduceUnitAction,
@@ -22,12 +23,14 @@ from domain.models import (
     Unit,
 )
 from domain.resource_ledger import action_cost, compute_income
+from domain.tags import expand_names
 from domain.validation_rules import (
     _build_route,
     build_neighbor_graph,
     check_battle,
     check_build_building,
     check_cancel_construction,
+    check_demolish,
     check_move_unit,
     check_produce_unit,
     owners_on_location,
@@ -187,11 +190,35 @@ class TurnService:
             )
             for name, amount in income.items():
                 player.resources[name] = player.resources.get(name, 0) + amount
-    def _advance_building_sites(self, state: _State) -> None:
+    def _advance_building_sites(self, session, state: _State, overrides=None) -> None:
+        def _refund(owner, st):
+            player = session.players.get(owner)
+            if player is None:
+                return
+            for name, amount in (st.get("demolish_refund") or {}).items():
+                player.resources[name] = player.resources.get(name, 0) + amount
+
         finished: list[str] = []
         for sid, cs in list(state.construction_sites.items()):
             if cs.target_kind != "building":
                 continue
+            st = _stats.resolve_building_stats(
+                cs.type_name, login=cs.owner, overrides=overrides
+            )
+            min_level = int(st.get("min_builder_level", 0) or 0)
+            if min_level > 0:
+                has_builder = False
+                for u in state.units.values():
+                    if u.owner != cs.owner or u.location_id != cs.location_id:
+                        continue
+                    ust = _stats.resolve_unit_stats(
+                        u.type, login=u.owner, object_id=u.id, overrides=overrides
+                    )
+                    if int(ust.get("builder_level", 0) or 0) >= min_level:
+                        has_builder = True
+                        break
+                if not has_builder:
+                    continue
             cs.turns_left -= 1
             if cs.turns_left <= 0:
                 finished.append(sid)
@@ -204,14 +231,36 @@ class TurnService:
                 owner=cs.owner,
                 location_id=cs.location_id,
             )
-            st = _stats.resolve_building_stats(cs.type_name)
-            replaces = st.get("replaces") or []
+            st = _stats.resolve_building_stats(
+                cs.type_name, login=cs.owner, overrides=overrides
+            )
+            groups = _stats.load_defaults().get("tag_groups", {})
+            replaces = set(expand_names(st.get("replaces") or [], groups))
             if replaces:
                 for bid, b in list(state.buildings.items()):
                     if bid == new_id:
                         continue
-                    if b.location_id == cs.location_id and b.owner == cs.owner and b.type in replaces:
+                    if (
+                        b.location_id == cs.location_id
+                        and b.owner == cs.owner
+                        and b.type in replaces
+                    ):
+                        bst = _stats.resolve_building_stats(
+                            b.type, login=b.owner, object_id=b.id, overrides=overrides
+                        )
+                        _refund(cs.owner, bst)
                         state.buildings.pop(bid, None)
+                for uid, u in list(state.units.items()):
+                    if (
+                        u.location_id == cs.location_id
+                        and u.owner == cs.owner
+                        and u.type in replaces
+                    ):
+                        ust = _stats.resolve_unit_stats(
+                            u.type, login=u.owner, object_id=u.id, overrides=overrides
+                        )
+                        _refund(cs.owner, ust)
+                        state.units.pop(uid, None)
                 for s_id, s in list(state.construction_sites.items()):
                     if (
                         s.location_id == cs.location_id
@@ -239,7 +288,11 @@ class TurnService:
                         b for b in state.buildings.values()
                         if b.location_id == action.location_id and b.owner == login
                     ]
-                    cost = action_cost(action, overrides, loc_buildings)
+                    loc_units = [
+                        u for u in state.units.values()
+                        if u.location_id == action.location_id and u.owner == login
+                    ]
+                    cost = action_cost(action, overrides, loc_buildings, loc_units)
                     if any(player.resources.get(n, 0) < amt for n, amt in cost.items()):
                         self._log_rejected(
                             log_repo, session, login, action, "insufficient resources"
@@ -273,24 +326,38 @@ class TurnService:
                     cs = state.construction_sites.pop(action.construction_site_id)
                     player = session.players[login]
                     if cs.target_kind == "building":
-                        loc_buildings = [
-                            b for b in state.buildings.values()
-                            if b.location_id == cs.location_id and b.owner == login
-                        ]
                         st = _stats.resolve_building_stats(cs.type_name, login=login, overrides=overrides)
-                        replaces = st.get("replaces") or []
-                        cost = st.get("cost", {})
-                        if replaces and any(b.type in replaces for b in loc_buildings):
-                            rc = st.get("replace_cost")
-                            if rc:
-                                cost = rc
-                        for n, amt in cost.items():
-                            player.resources[n] = player.resources.get(n, 0) + amt
                     else:
                         st = _stats.resolve_unit_stats(cs.type_name, login=login, overrides=overrides)
-                        for n, amt in st.get("cost", {}).items():
-                            player.resources[n] = player.resources.get(n, 0) + amt
-        self._advance_building_sites(state)
+                    for n, amt in (st.get("demolish_refund") or {}).items():
+                        player.resources[n] = player.resources.get(n, 0) + amt
+                elif isinstance(action, DemolishAction):
+                    reason = check_demolish(
+                        login, action,
+                        list(state.buildings.values()),
+                        list(state.units.values()),
+                    )
+                    if reason is not None:
+                        self._log_rejected(log_repo, session, login, action, reason)
+                        continue
+                    player = session.players.get(login)
+                    if action.target_kind == "building":
+                        b = state.buildings.pop(action.target_id, None)
+                        if b is not None and player is not None:
+                            bst = _stats.resolve_building_stats(
+                                b.type, login=b.owner, object_id=b.id, overrides=overrides
+                            )
+                            for name, amount in (bst.get("demolish_refund") or {}).items():
+                                player.resources[name] = player.resources.get(name, 0) + amount
+                    elif action.target_kind == "unit":
+                        u = state.units.pop(action.target_id, None)
+                        if u is not None and player is not None:
+                            ust = _stats.resolve_unit_stats(
+                                u.type, login=u.owner, object_id=u.id, overrides=overrides
+                            )
+                            for name, amount in (ust.get("demolish_refund") or {}).items():
+                                player.resources[name] = player.resources.get(name, 0) + amount
+        self._advance_building_sites(session, state, overrides)
     def _unit_production_phase(self, session, state, game_map, drafts, log_repo, overrides=None):
         for login in sorted(session.players, key=lambda l: session.players[l].letter):
             for action in drafts.get(login, []):
@@ -560,6 +627,13 @@ class TurnService:
                     BattleAction(
                         location_id=d["location_id"],
                         target_login=d.get("target_login"),
+                    )
+                )
+            elif kind == "demolish":
+                result.append(
+                    DemolishAction(
+                        target_kind=d.get("target_kind", ""),
+                        target_id=d.get("target_id", ""),
                     )
                 )
         return result

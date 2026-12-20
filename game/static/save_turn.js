@@ -56,5 +56,12 @@ function normalizeForServer(a) {
       target_login: a.target_login || null,
     };
   }
+  if (a.kind === "demolish") {
+    return {
+      kind: "demolish",
+      target_kind: a.target_kind,
+      target_id: a.target_id,
+    };
+  }
   return a;
 }

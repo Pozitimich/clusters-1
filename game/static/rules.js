@@ -19,11 +19,21 @@ export function buildTurnsFor(typeName) {
   return typeStats(typeName).build_turns || 0;
 }
 
+export function expandNames(names) {
+  const groups = rules().tag_groups || {};
+  const out = [];
+  for (const n of names || []) {
+    if (groups[n]) out.push(...groups[n]);
+    else out.push(n);
+  }
+  return out;
+}
+
 export function buildableOn(locationType) {
   const r = rules();
   const out = [];
   for (const [name, st] of Object.entries(r.buildings || {})) {
-    if ((st.buildable_on || []).includes(locationType)) out.push(name);
+    if (expandNames(st.buildable_on || []).includes(locationType)) out.push(name);
   }
   return out;
 }
@@ -82,4 +92,16 @@ export function resourceRender(name) {
   const r = rules();
   const res = r.resources && r.resources[name];
   return (res && res.render) || { name, color: "#888", symbol: "?" };
+}
+
+export function unitRender(typeName) {
+  const r = rules();
+  const u = r.units && r.units[typeName];
+  return (u && u.render) || { shape: "circle", color: "#1e90ff" };
+}
+
+export function buildingRender(typeName) {
+  const r = rules();
+  const b = r.buildings && r.buildings[typeName];
+  return (b && b.render) || { shape: "square", color: "#2e8b57" };
 }

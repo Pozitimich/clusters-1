@@ -11,6 +11,7 @@ from domain.models import (
     Building,
     CancelConstructionAction,
     ConstructionSite,
+    DemolishAction,
     GameMap,
     MoveUnitAction,
     ProduceUnitAction,
@@ -24,6 +25,7 @@ from domain.validation_rules import (
     check_battle,
     check_build_building,
     check_cancel_construction,
+    check_demolish,
     check_move_unit,
     check_produce_unit,
     owners_on_location,
@@ -115,6 +117,8 @@ class OrderValidationService:
                 )
             elif isinstance(action, BattleAction):
                 reason = check_battle(login, action, game_map, buildings, units, overrides)
+            elif isinstance(action, DemolishAction):
+                reason = check_demolish(login, action, buildings, units, construction_sites)
             else:
                 reason = "unknown action"
 

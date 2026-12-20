@@ -17,6 +17,7 @@ from domain.models import (
     BattleAction,
     BuildBuildingAction,
     CancelConstructionAction,
+    DemolishAction,
     MoveUnitAction,
     ProduceUnitAction,
     SessionStatus,
@@ -78,6 +79,8 @@ class DraftActionIn(BaseModel):
     target_location_id: str | None = None
     target_login: str | None = None
     construction_site_id: str | None = None
+    target_kind: str | None = None
+    target_id: str | None = None
     route: list[str] | None = None
 class DraftIn(BaseModel):
     actions: list[DraftActionIn]
@@ -181,4 +184,11 @@ def _parse_actions(raw: list[dict]) -> list:
             )
         elif kind == "battle":
             result.append(BattleAction(location_id=d["location_id"], target_login=d.get("target_login")))
+        elif kind == "demolish":
+            result.append(
+                DemolishAction(
+                    target_kind=d.get("target_kind", ""),
+                    target_id=d.get("target_id", ""),
+                )
+            )
     return result

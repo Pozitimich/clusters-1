@@ -7,6 +7,7 @@ import {
   buildingPower,
   hasTag,
   tagsFor,
+  expandNames,
 } from "./rules.js";
 import { state } from "./state.js";
 
@@ -190,10 +191,11 @@ export function projection() {
     } else if (a.kind === "cancel_construction") {
       const site = findSite(a.construction_site_id);
       if (site) {
-        const c = site.target_kind === "building"
-          ? costForAt(site.type_name, site.location_id)
-          : costFor(site.type_name);
-        apply(c, -1);
+        const r = rules();
+        const st = site.target_kind === "building"
+          ? ((r.buildings && r.buildings[site.type_name]) || {})
+          : ((r.units && r.units[site.type_name]) || {});
+        apply(st.demolish_refund || {}, -1);
       }
     }
   }
@@ -209,20 +211,38 @@ export function canAfford(typeName) {
   return true;
 }
 
+export function hasBuilderAt(locationId, minLevel) {
+  if (!minLevel) return true;
+  const loc = state.view.locations.find((l) => l.id === locationId);
+  if (!loc) return false;
+  for (const u of loc.units) {
+    if (!u.is_mine) continue;
+    const st = (rules().units && rules().units[u.type]) || {};
+    if ((st.builder_level || 0) >= minLevel) return true;
+  }
+  return false;
+}
+
 export function canBuildAt(locationId, typeName) {
   const loc = state.view.locations.find((l) => l.id === locationId);
   if (!loc) return false;
   if (!buildableOn(loc.type).includes(typeName)) return false;
   if (hasOwnBuildingOfType(locationId, typeName)) return false;
   if (draftHasBuildingAt(locationId, typeName)) return false;
+  if ((loc.construction_sites || []).some(
+    (c) => c.is_mine && c.target_kind === "building" && c.type_name === typeName
+  )) return false;
   if (hasForeignBuilding(locationId)) return false;
-  if (!hasOwnObject(locationId)) return false;
+  if (hasTag(typeName, "logistics_zone_build")) {
+    if (!loc.logistics_in_zone) return false;
+  } else if (!hasOwnObject(locationId)) return false;
 
   const st = (rules().buildings && rules().buildings[typeName]) || {};
-  for (const req of st.requires || []) {
+  if (!hasBuilderAt(locationId, st.min_builder_level || 0)) return false;
+  for (const req of expandNames(st.requires || [])) {
     if (!hasOwnType(locationId, req)) return false;
   }
-  for (const nw of st.not_with || []) {
+  for (const nw of expandNames(st.not_with || [])) {
     if (hasOwnType(locationId, nw)) return false;
     if (draftHasBuildingAt(locationId, nw)) return false;
   }
@@ -369,10 +389,16 @@ export function busyTurnsLeftForBuilding(locationId, typeName) {
 export function costForAt(typeName, locationId) {
   const st = (rules().buildings && rules().buildings[typeName]) ||
              (rules().units && rules().units[typeName]) || {};
-  const replaces = st.replaces || [];
+  const replaces = expandNames(st.replaces || []);
   if (replaces.length > 0 && locationId) {
     const loc = state.view.locations.find((l) => l.id === locationId);
-    if (loc && (loc.buildings || []).some((b) => b.is_mine && replaces.includes(b.type))) {
+    if (
+      loc &&
+      (
+        (loc.buildings || []).some((b) => b.is_mine && replaces.includes(b.type)) ||
+        (loc.units || []).some((u) => u.is_mine && replaces.includes(u.type))
+      )
+    ) {
       if (st.replace_cost) return st.replace_cost;
     }
   }
@@ -413,4 +439,29 @@ function findSite(siteId) {
     if (s) return s;
   }
   return null;
+}
+export function leavesOrphanConstruction(unitId) {
+  const loc = state.view.locations.find((l) =>
+    l.units.some((u) => u.id === unitId && u.is_mine)
+  );
+  if (!loc) return false;
+  const unit = loc.units.find((u) => u.id === unitId);
+  if (!unit) return false;
+  const ust = (rules().units && rules().units[unit.type]) || {};
+  const unitLevel = ust.builder_level || 0;
+  if (unitLevel <= 0) return false;
+  for (const site of loc.construction_sites || []) {
+    if (!site.is_mine || site.target_kind !== "building") continue;
+    const bst = (rules().buildings && rules().buildings[site.type_name]) || {};
+    const minLevel = bst.min_builder_level || 0;
+    if (minLevel <= 0) continue;
+    if (unitLevel < minLevel) continue;
+    const otherBuilders = loc.units.filter((u) => {
+      if (u.id === unitId || !u.is_mine) return false;
+      const st = (rules().units && rules().units[u.type]) || {};
+      return (st.builder_level || 0) >= minLevel;
+    });
+    if (otherBuilders.length === 0) return true;
+  }
+  return false;
 }

@@ -19,7 +19,9 @@ from domain.models import (
 from domain.tags import (
     TAG_CAN_FIGHT,
     TAG_CAN_PRODUCE,
+    TAG_LOGISTICS_ZONE_BUILD,
     TAG_MOVABLE,
+    expand_names,
     has_tag,
 )
 
@@ -134,13 +136,16 @@ def _has_own_object(login, location_id, buildings, units):
 
 
 def check_build_building(login, action, game_map, buildings, units, overrides=None, construction_sites=None):
+    from domain.logistics import location_in_logistics_zone
+
     loc = game_map.locations.get(action.location_id)
     if loc is None:
         return "location does not exist"
 
     bname = action.building_type
     st = _stats.resolve_building_stats(bname, login=login, overrides=overrides)
-    allowed = st.get("buildable_on", [])
+    groups = _stats.load_defaults().get("tag_groups", {})
+    allowed = expand_names(st.get("buildable_on", []), groups)
     if loc.type not in allowed:
         return f"building {bname} not allowed on {loc.type}"
 
@@ -162,13 +167,34 @@ def check_build_building(login, action, game_map, buildings, units, overrides=No
     if _has_foreign_building(login, action.location_id, buildings):
         return "foreign buildings present at this location"
 
-    if not _has_own_object(login, action.location_id, buildings, units):
+    if has_tag(st, TAG_LOGISTICS_ZONE_BUILD):
+        in_zone, _connected = location_in_logistics_zone(
+            login, action.location_id, game_map, buildings, units, overrides
+        )
+        if not in_zone:
+            return "location is not in logistics zone"
+    elif not _has_own_object(login, action.location_id, buildings, units):
         return "no own object at this location"
 
-    for req in st.get("requires", []):
+    min_level = int(st.get("min_builder_level", 0) or 0)
+    if min_level > 0:
+        has_builder = False
+        for u in units:
+            if u.owner != login or u.location_id != action.location_id:
+                continue
+            ust = _stats.resolve_unit_stats(
+                u.type, login=u.owner, object_id=u.id, overrides=overrides
+            )
+            if int(ust.get("builder_level", 0) or 0) >= min_level:
+                has_builder = True
+                break
+        if not has_builder:
+            return "no builder of required level at this location"
+
+    for req in expand_names(st.get("requires", []), groups):
         if not _has_own_type(login, action.location_id, req, buildings, units, overrides):
             return f"requires {req} in location"
-    for nw in st.get("not_with", []):
+    for nw in expand_names(st.get("not_with", []), groups):
         if _has_own_type(login, action.location_id, nw, buildings, units, overrides):
             return f"not allowed with {nw} in location"
         if construction_sites:
@@ -313,8 +339,6 @@ def check_cancel_construction(login, action, construction_sites, current_turn):
         return "construction site does not exist"
     if site.owner != login:
         return "construction site does not belong to player"
-    if site.started_turn != current_turn:
-        return "can only cancel construction started this turn"
     return None
 
 
@@ -392,3 +416,19 @@ def _check_battle_against(login, target, location_id, buildings, units, override
         if not target_units:
             return "tie without enemy units: battle not allowed"
     return None
+def check_demolish(login, action, buildings, units, construction_sites=None):
+    if action.target_kind == "building":
+        b = next((b for b in buildings if b.id == action.target_id), None)
+        if b is None:
+            return "building does not exist"
+        if b.owner != login:
+            return "building does not belong to player"
+        return None
+    if action.target_kind == "unit":
+        u = next((u for u in units if u.id == action.target_id), None)
+        if u is None:
+            return "unit does not exist"
+        if u.owner != login:
+            return "unit does not belong to player"
+        return None
+    return "unknown target kind"

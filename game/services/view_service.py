@@ -11,6 +11,7 @@ from domain.models import (
     Building,
     CancelConstructionAction,
     ConstructionSite,
+    DemolishAction,
     GameMap,
     MoveUnitAction,
     ProduceUnitAction,
@@ -140,7 +141,7 @@ class ViewService:
                 owner_letter = letter_by_login[owner_login]
                 owner_color = player_color_for_letter(owner_letter)
 
-            _in_zone, connected = location_in_logistics_zone(
+            in_zone, connected = location_in_logistics_zone(
                 login, loc.id, game_map, buildings, units, overrides
             )
 
@@ -190,13 +191,12 @@ class ViewService:
                             ),
                             is_mine=c.owner == login,
                             turns_left=c.turns_left,
-                            cancellable=(
-                                c.owner == login and c.started_turn == session.turn
-                            ),
+                            cancellable=(c.owner == login),
                         )
                         for c in loc_sites
                     ],
                     logistics_connected=connected,
+                    logistics_in_zone=in_zone,
                 )
             )
         return result
@@ -228,6 +228,7 @@ class ViewService:
             player_letters=GameRules.PLAYER_LETTERS,
             logistics_radius=radius,
             logistics_connect_radius=2 * radius,
+            tag_groups=_stats.load_defaults().get("tag_groups", {}),
         )
     @staticmethod
     def _draft_action_to_view(action) -> DraftActionView:
@@ -259,6 +260,12 @@ class ViewService:
                 kind="battle",
                 location_id=action.location_id,
                 target_login=action.target_login,
+            )
+        if isinstance(action, DemolishAction):
+            return DraftActionView(
+                kind="demolish",
+                target_kind=action.target_kind,
+                target_id=action.target_id,
             )
         return DraftActionView(kind="unknown")
     @staticmethod
@@ -299,6 +306,13 @@ class ViewService:
                     BattleAction(
                         location_id=d["location_id"],
                         target_login=d.get("target_login"),
+                    )
+                )
+            elif kind == "demolish":
+                result.append(
+                    DemolishAction(
+                        target_kind=d.get("target_kind", ""),
+                        target_id=d.get("target_id", ""),
                     )
                 )
         return result

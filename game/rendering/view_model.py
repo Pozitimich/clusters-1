@@ -65,6 +65,7 @@ class LocationView:
     units: list[UnitView] = field(default_factory=list)
     construction_sites: list[ConstructionSiteView] = field(default_factory=list)
     logistics_connected: bool = False
+    logistics_in_zone: bool = False
 
 
 @dataclass
@@ -84,6 +85,8 @@ class DraftActionView:
     target_location_id: str | None = None
     construction_site_id: str | None = None
     target_login: str | None = None
+    target_kind: str | None = None
+    target_id: str | None = None
 
 
 @dataclass
@@ -96,6 +99,7 @@ class RulesView:
     player_letters: str
     logistics_radius: float
     logistics_connect_radius: float = 0.0
+    tag_groups: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -139,6 +143,7 @@ class GameViewModel:
                     "units": [u.__dict__ for u in loc.units],
                     "construction_sites": [c.__dict__ for c in loc.construction_sites],
                     "logistics_connected": loc.logistics_connected,
+                    "logistics_in_zone": loc.logistics_in_zone,
                 }
                 for loc in self.locations
             ],
@@ -156,5 +161,6 @@ class GameViewModel:
                 "player_letters": self.rules.player_letters,
                 "logistics_radius": self.rules.logistics_radius,
                 "logistics_connect_radius": self.rules.logistics_connect_radius,
+                "tag_groups": self.rules.tag_groups,
             },
         }

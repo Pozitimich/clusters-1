@@ -1,6 +1,6 @@
 // static/map_render.js
 import { state } from "./state.js";
-import { rules, defaultUnitRange, logisticsRadius, logisticsConnectRadius, locationRender, hasTag } from "./rules.js";
+import { rules, defaultUnitRange, logisticsRadius, logisticsConnectRadius, locationRender, hasTag, unitRender, buildingRender } from "./rules.js";
 import { buildRoute } from "./validation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -223,6 +223,22 @@ function drawLogisticsContours(root) {
   const connectRadius = logisticsConnectRadius() * SCALE;
 
   const centers = logisticsCentersFor();
+  if (previewId) {
+    const ploc = state.view.locations.find((l) => l.id === previewId);
+    if (ploc) {
+      const hasGate = ploc.buildings.some(
+        (b) => b.is_mine && hasTag(b.type, "gate")
+      );
+      centers.push({
+        id: ploc.id,
+        x: px(ploc.x),
+        y: px(ploc.y),
+        connected: previewConnectsToGate(previewId),
+        hasGate,
+        preview: true,
+      });
+    }
+  }
   const comps = componentsOf(centers);
   const r2GroupsList = r2Groups(comps);
 
@@ -255,7 +271,7 @@ function drawLogisticsContours(root) {
   if (previewId) {
     const loc = state.view.locations.find((l) => l.id === previewId);
     if (loc) {
-      // Сеть: R1 и R2, обычная яркость
+      // Сеть + превью-центр: R1 и R2 сливаются в общие фигуры.
       drawR1Groups(
         root,
         comps,
@@ -273,7 +289,7 @@ function drawLogisticsContours(root) {
         "6 4"
       );
 
-      // Превью-окружности предполагаемого центра
+      // Тонкий пунктирный акцент вокруг превью-центра (без маски).
       const connects = previewConnectsToGate(previewId);
       const r1 = document.createElementNS(SVG_NS, "circle");
       r1.setAttribute("cx", px(loc.x));
@@ -281,19 +297,9 @@ function drawLogisticsContours(root) {
       r1.setAttribute("r", String(radius));
       r1.setAttribute("fill", "none");
       r1.setAttribute("stroke", connects ? "#2e8b57" : "#999999");
-      r1.setAttribute("stroke-width", "1.5");
-      r1.setAttribute("stroke-dasharray", "6 4");
+      r1.setAttribute("stroke-width", "1");
+      r1.setAttribute("stroke-dasharray", "2 4");
       root.appendChild(r1);
-
-      const r2 = document.createElementNS(SVG_NS, "circle");
-      r2.setAttribute("cx", px(loc.x));
-      r2.setAttribute("cy", px(loc.y));
-      r2.setAttribute("r", String(connectRadius));
-      r2.setAttribute("fill", "none");
-      r2.setAttribute("stroke", "#7a7aff");
-      r2.setAttribute("stroke-width", "1.5");
-      r2.setAttribute("stroke-dasharray", "6 4");
-      root.appendChild(r2);
     }
   }
 }
@@ -357,7 +363,9 @@ function clearAndRender() {
       rect.setAttribute("y", by);
       rect.setAttribute("width", "7");
       rect.setAttribute("height", "7");
-      rect.setAttribute("fill", b.is_mine ? "#2e8b57" : "#8fbc8f");
+      const bcolor = buildingRender(b.type).color || "#2e8b57";
+      rect.setAttribute("fill", bcolor);
+      rect.setAttribute("fill-opacity", b.is_mine ? "1" : "0.55");
       g.appendChild(rect);
       if (!b.is_mine) {
         const t = document.createElementNS(SVG_NS, "text");
@@ -378,7 +386,9 @@ function clearAndRender() {
       c.setAttribute("cx", pos.x);
       c.setAttribute("cy", pos.y);
       c.setAttribute("r", "4");
-      c.setAttribute("fill", u.is_mine ? "#1e90ff" : "#87cefa");
+      const ucolor = unitRender(u.type).color || "#1e90ff";
+      c.setAttribute("fill", ucolor);
+      c.setAttribute("fill-opacity", u.is_mine ? "1" : "0.55");
       g.appendChild(c);
       if (!u.is_mine) {
         const t = document.createElementNS(SVG_NS, "text");

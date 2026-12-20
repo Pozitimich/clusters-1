@@ -118,12 +118,20 @@ class BattleAction:
     target_login: str | None = None
 
 
+@dataclass
+class DemolishAction:
+    kind: Literal["demolish"] = "demolish"
+    target_kind: str = ""
+    target_id: str = ""
+
+
 Action = Union[
     BuildBuildingAction,
     ProduceUnitAction,
     MoveUnitAction,
     CancelConstructionAction,
     BattleAction,
+    DemolishAction,
 ]
 
 

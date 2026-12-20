@@ -95,7 +95,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
     if (draftBuild) {
       const turns = busyTurnsLeftForBuilding(locationId, t);
       addMenuItem(menu, `Cancel build ${t} (${turns} turns)`, {
-        hover: cost,
+        hover: refundTitle(t),
         onClick: () => {
           removeDraftAction(
             (a) => a.kind === "build_building" && a.location_id === locationId && a.type_name === t
@@ -110,7 +110,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
     const site = activeBuildingConstructionSiteAt(locationId, t);
     if (site && site.cancellable) {
       addMenuItem(menu, `Cancel build ${t} (${site.turns_left} turns)`, {
-        hover: cost,
+        hover: refundTitle(t),
         onClick: () => {
           addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
           closeContextMenu();
@@ -151,7 +151,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       if (draftUnit) {
         const turns = busyTurnsLeftForUnit(locationId, utype);
         addMenuItem(menu, `Cancel ${utype} (${turns} turns)`, {
-          hover: costTitle(utype),
+          hover: refundTitle(utype),
           onClick: () => {
             removeDraftAction(
               (a) =>
@@ -168,7 +168,7 @@ export function openBuildingMenu(locationId, clientX, clientY) {
       const site = activeUnitConstructionSiteAt(locationId, utype);
       if (site && site.cancellable) {
         addMenuItem(menu, `Cancel ${utype} (${site.turns_left} turns)`, {
-          hover: costTitle(utype),
+          hover: refundTitle(utype),
           onClick: () => {
             addDraftAction({ kind: "cancel_construction", construction_site_id: site.id });
             closeContextMenu();
@@ -184,6 +184,27 @@ export function openBuildingMenu(locationId, clientX, clientY) {
         });
       }
     }
+  }
+
+  for (const b of loc.buildings.filter((b) => b.is_mine)) {
+    addMenuItem(menu, `Demolish ${b.type}`, {
+      hover: refundTitle(b.type),
+      onClick: () => {
+        addDraftAction({ kind: "demolish", target_kind: "building", target_id: b.id });
+        closeContextMenu();
+        renderAll();
+      },
+    });
+  }
+  for (const u of loc.units.filter((u) => u.is_mine)) {
+    addMenuItem(menu, `Demolish ${u.type}`, {
+      hover: refundTitle(u.type),
+      onClick: () => {
+        addDraftAction({ kind: "demolish", target_kind: "unit", target_id: u.id });
+        closeContextMenu();
+        renderAll();
+      },
+    });
   }
 
   const enemies = enemyOwnersAt(locationId);
@@ -282,6 +303,19 @@ export function openSiteMenu(siteId, clientX, clientY) {
   const item = document.createElement("div");
   item.className = "menu-item";
   item.textContent = "Cancel construction";
+  let siteType = null;
+  for (const l of state.view.locations) {
+    const s = (l.construction_sites || []).find((c) => c.id === siteId);
+    if (s) { siteType = s.type_name; break; }
+  }
+  if (siteType) {
+    item.addEventListener("mouseenter", () => {
+      item.textContent = refundTitle(siteType);
+    });
+    item.addEventListener("mouseleave", () => {
+      item.textContent = "Cancel construction";
+    });
+  }
   item.onclick = () => {
     addDraftAction({ kind: "cancel_construction", construction_site_id: siteId });
     closeContextMenu();
@@ -294,4 +328,13 @@ export function closeContextMenu() {
   clearPreview();
   const menu = document.getElementById("context-menu");
   if (menu) menu.style.display = "none";
+}
+function refundTitle(typeName) {
+  const r = rules();
+  const st = (r.buildings && r.buildings[typeName]) || (r.units && r.units[typeName]) || {};
+  const parts = [];
+  for (const [name, amount] of Object.entries(st.demolish_refund || {})) {
+    if (amount) parts.push(`${amount} ${name}`);
+  }
+  return parts.join(" | ") || "0";
 }

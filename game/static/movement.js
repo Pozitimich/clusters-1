@@ -1,5 +1,5 @@
 // static/movement.js
-import { canMoveUnit, buildRoute } from "./validation.js";
+import { canMoveUnit, buildRoute, leavesOrphanConstruction } from "./validation.js";
 import { rules, defaultUnitRange } from "./rules.js";
 import {
   addDraftAction,
@@ -31,6 +31,12 @@ export function tryMoveTo(targetLocationId) {
   const { unitId, sourceLocationId } = state.pendingMove;
   if (targetLocationId === sourceLocationId) return;
   if (!canMoveUnit(unitId, targetLocationId)) return;
+  if (leavesOrphanConstruction(unitId)) {
+    const ok = window.confirm(
+      "Этот юнит — последний подходящий строитель. Стройка в его локации остановится. Продолжить?"
+    );
+    if (!ok) return;
+  }
   const srcLoc = state.view.locations.find((l) => l.id === sourceLocationId);
   const unit = srcLoc?.units.find((u) => u.id === unitId);
   const st = unit ? ((rules().units && rules().units[unit.type]) || {}) : {};
